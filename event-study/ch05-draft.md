@@ -1,7 +1,7 @@
 # Chapter 5. Market Index Alignment: design draft
 
 Status: DRAFT, not final. Defaults for the five open questions are applied (section 8); change any of them and this revises.
-Nothing in this chapter is built yet. Section 6 records what was and was not checked.
+Series fetch and alignment are built on the defaults (section 10). Nothing is wired into the pages or event files yet. Section 6 records what was and was not checked.
 
 ## 1. Scope
 
@@ -64,6 +64,11 @@ Switching to KRX: build from Naver now, labelled "Naver Finance (display source,
 
 Risk: the Naver endpoint is unofficial and has no stated service guarantee. A format change would break the nightly append, so the job fails loudly and never writes a partial row.
 
+Checks run on the built series (2026-11-30):
+
+- 708 rows, 2024-01-02 to 2026-11-27, no null closes, no weekend rows. The 51 weekdays absent from the series all look like Korean market holidays by eye. They were not checked against an official KRX calendar.
+- The series is continuous. The only large move I could verify from memory, 2024-08-05 at -8.77%, matches. I cannot verify the 2026 closes. They include large single-day moves (for example +17.91% on 2026-07-31 and -12.06% on 2026-03-04) and a fall from 9114.55 on 2026-06-22 to 4915.68 on 2026-11-27. These are what the source returns. The KRX cross-check in the switch rule above is where they get confirmed.
+
 ## 7. The record per event
 
 Attached to the event in `validated_events.json`:
@@ -103,7 +108,30 @@ Precedence when more than one applies: `rejected`, then `partial`, then `soft an
 
 ## 9. Open items
 
+Still open:
+
 - `validated_events.json` is not in this repository. The nearest file is `registered_events.json`. Say where the record should live, or whether `validated_events.json` is created as part of Chapter 5.
 - Chapter 1's coverage rule is quoted from the earlier draft. It is not in this repository, so the 41-day match is not checked here.
 - The status precedence in section 7 and the reading of `soft anchor` as "t = 0 moved" are my interpretation. Confirm or correct them.
 - The KRX portal check in section 6 needs someone with the portal account.
+
+## 10. What is built
+
+| File | Does |
+|---|---|
+| `fetch_kospi.py` | Fetches the Naver KOSPI series, parses decimal closes, and writes `kospi_daily.json`. Append-only: a stored row is never rewritten and a mismatch is reported. A same-day row is skipped until 16:00 KST. A parse failure or empty response exits without writing. |
+| `kospi_daily.json` | The cached series: 708 rows to 2026-11-27, with source metadata. |
+| `align_kospi.py` | Aligns an event date: resolves t = 0, both windows, missing days, raw closes at t = -1 and t = 0, the status and the log. Returns the section 7 record and the rebased line. `--self-test` runs the built-in checks. |
+
+Not built yet:
+
+- Writing the record into an event file (open item above).
+- The chart line and card on the pages.
+- The nightly job. `fetch_kospi.py` is written to be run from it, but no workflow calls it.
+- The calendar cross-check against bond dates (section 3). It needs the bond data, which is not in this repository.
+- The KRX access check and the switch to KRX.
+
+Behaviour worth knowing:
+
+- An event whose +20 has not happened yet is `partial` with the missing days listed, never filled in. Re-running the alignment after the series grows moves it to `done`.
+- An event dated after the last cached row is `rejected`, because its t = 0 close does not exist yet.
