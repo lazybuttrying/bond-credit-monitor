@@ -47,6 +47,7 @@ Industry plus size plus book-to-market plus P/B. Book-to-market and P/B are the 
 
 ## 4. Data timing
 
+- **Trading-day calendar and t=0 (proposed, pending Chapter 5, PR #4):** Chapter 5 defines the calendar and t=0 once. If the event date is not a trading day, t=0 is the next trading day. Chapter 3 counts its plus or minus 20 trading days from that t=0 and finds the measurement date on that same calendar. Chapter 3 does not keep its own calendar.
 - **Measurement date:** the last trading day of the month before the event month, so the event cannot contaminate the match.
 - **Market cap:** KRX close at the measurement date.
 - **Book equity and total assets:** the latest DART report (annual, half-year or quarterly) whose **receipt date is on or before the measurement date**. Filing date decides, not period end. Record the fiscal period end, the receipt date and the retrieval date.
@@ -171,4 +172,6 @@ Six items per peer. No peer ships without all six.
 
 - **Chapter 4:** publish the issuer-to-KSIC table for all master issuers, one revision, not only the main firm. It also carries `stock_code` and the `peer_group` group id used by Step 1.
 - **`fetch_dart.py`:** it currently pulls only the 2024 annual report. It needs quarterly and half-year report codes, receipt dates, and total assets (the same account table it already reads for equity).
+- **Chapter 5 (proposed):** publish the trading-day calendar with `is_trading_day` and, if cheap, `bond_data_present`, so the trade-coverage check can tell a holiday from a bond-data gap.
+- **`validated_events.json` (proposed):** Chapter 2 owns the file, each chapter writes only its own keyed section, writes are atomic. The file is not in the repo yet.
 - **Chapter 10:** render `held` as "peer group pending", `shortfall` with the actual count, and `v1-unlisted` with its "industry and size only" note.
