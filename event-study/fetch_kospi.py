@@ -11,22 +11,33 @@ Rules (ch05-draft.md sections 3 and 6):
   * only completed sessions are appended (a same-day row fetched before the
     close can be a partial bar)
   * a parse failure or an empty response fails loudly and writes nothing
+  * writes are atomic (temp file, then rename)
+
+The series starts 2022-10-01 so that the [-120, -21] estimation window is full for
+any event from about April 2023 on, which is before the bond data begins. Widening
+the start backward only adds earlier rows; no stored row changes.
+
+Also writes kospi_calendar.json (date, is_trading_day), the trading-day calendar
+that other chapters read. It is derived from the series and rebuilt each run.
 """
 import json
 import os
 import re
 import subprocess
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)  # import the sibling module however the script is launched
+
+from jsonio import write_atomic  # noqa: E402
+
 OUT = os.path.join(HERE, "kospi_daily.json")
+CALENDAR = os.path.join(HERE, "kospi_calendar.json")
 
 ENDPOINT = ("https://fchart.stock.naver.com/sise.nhn?symbol=KOSPI"
             "&timeframe=day&count=1200&requestType=0")
-# The start leaves room for the estimation window (120 trading days before the
-# earliest bond date, 2024-04-08, is late October 2023). The end is only a bound.
-BOUNDS = ("2023-01-01", "2026-12-31")
+BOUNDS = ("2022-10-01", "2026-12-31")
 KST = timezone(timedelta(hours=9))
 CLOSE_CUTOFF_HOUR = 16  # KRX closes 15:30 KST; wait until 16:00 to trust the bar
 
@@ -56,6 +67,34 @@ def session_complete(iso, now):
     if iso > today:
         return False
     return now.hour >= CLOSE_CUTOFF_HOUR
+
+
+def build_calendar(rows, now):
+    """Every calendar date from the first to the last series date, with
+    is_trading_day true only where the series has a row. Weekends and market
+    holidays are false. Dates after the last row are not known yet and are not
+    listed. bond_data_present is not included: it needs the bond dates, which are
+    not in this repository."""
+    have = {r["date"] for r in rows}
+    d = date.fromisoformat(rows[0]["date"])
+    end = date.fromisoformat(rows[-1]["date"])
+    lines = []
+    while d <= end:
+        iso = d.isoformat()
+        lines.append(json.dumps({"date": iso, "is_trading_day": iso in have}))
+        d += timedelta(days=1)
+    meta = {
+        "index": "KOSPI",
+        "derived_from": "kospi_daily.json",
+        "retrieved_on": now.strftime("%Y-%m-%d"),
+        "first_date": rows[0]["date"],
+        "last_date": rows[-1]["date"],
+        "note": ("is_trading_day is false for weekends and market holidays. "
+                 "Dates after last_date are not known yet. Derived from the series "
+                 "and rebuilt each run. Not checked against an official KRX calendar."),
+    }
+    return ('{"meta": ' + json.dumps(meta, ensure_ascii=False) + ',\n "days": [\n  '
+            + ",\n  ".join(lines) + "\n ]}\n")
 
 
 def main():
@@ -102,9 +141,8 @@ def main():
         },
         "rows": rows,
     }
-    with open(OUT, "w") as f:
-        json.dump(doc, f, ensure_ascii=False, indent=1)
-        f.write("\n")
+    write_atomic(OUT, json.dumps(doc, ensure_ascii=False, indent=1) + "\n")
+    write_atomic(CALENDAR, build_calendar(rows, now))
 
     print(f"rows={len(rows)} first={rows[0]['date']} last={rows[-1]['date']} "
           f"added={len(added)}")

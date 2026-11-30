@@ -11,7 +11,7 @@
     "retrieved_on": "2026-11-30",
     "price_only": true,
     "series_bounds": {
-     "first_date": "2023-01-02",
+     "first_date": "2022-10-04",
      "last_date": "2026-11-27"
     },
     "rebase_rule": "100 * close(t) / close(-1)",
@@ -106,7 +106,7 @@
     "retrieved_on": "2026-11-30",
     "price_only": true,
     "series_bounds": {
-     "first_date": "2023-01-02",
+     "first_date": "2022-10-04",
      "last_date": "2026-11-27"
     },
     "rebase_rule": "100 * close(t) / close(-1)",
