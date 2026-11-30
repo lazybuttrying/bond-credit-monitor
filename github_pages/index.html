@@ -70,6 +70,17 @@
                 min-height: 18px; text-align: center; }
   .req-status.ok { color: #15803d; font-weight: 600; }
   .req-status.err { color: #b91c1c; font-weight: 600; }
+  .req-steps { list-style: none; margin: 10px auto 0; padding: 0; max-width: 360px;
+               font-size: 13px; color: #666; text-align: left; }
+  .req-steps li { padding: 2px 0 2px 22px; position: relative; }
+  .req-steps li::before { position: absolute; left: 0; content: '\25CB'; color: #bbb; }
+  .req-steps li.waiting { color: #999; }
+  .req-steps li.running { color: #111; font-weight: 600; }
+  .req-steps li.running::before { content: '\25CF'; color: #2563eb; }
+  .req-steps li.done { color: #15803d; }
+  .req-steps li.done::before { content: '\2713'; color: #15803d; }
+  .req-steps li.failed { color: #b91c1c; font-weight: 600; }
+  .req-steps li.failed::before { content: '\2717'; color: #b91c1c; }
   .ana-status { max-width: 560px; margin: 14px auto 0; display: flex;
                 align-items: center; justify-content: center; gap: 10px;
                 background: #eff6ff; border: 1px solid #93c5fd;
@@ -186,6 +197,7 @@
         <input type="text" id="reqNote" placeholder="남길 말 (선택)" autocomplete="off">
         <div class="req-send-row"><button class="reg-btn" id="reqSend" type="button" data-i18n="req_send_btn">요청 보내기</button></div>
         <div class="req-status" id="reqStatus"></div>
+      <ol class="req-steps" id="reqSteps" hidden></ol>
       </div>
     </div>
     <div class="ana-status" id="anaStatus" style="display:none"><span class="spin"></span><span id="anaStatusText"></span></div>
@@ -254,6 +266,12 @@ ko: {
   req_sending: "보내는 중입니다",
   req_done: "요청이 접수됐습니다. 확인 후 등록됩니다.",
   req_checking: "회사채 여부를 확인 중입니다. 잠시만 기다려 주세요.",
+  step_read: "기사 읽기",
+  step_date: "기사 날짜 확인",
+  step_offshore: "국내 발행 여부 확인",
+  step_corp: "회사채 발행자 확인",
+  step_build: "전후 20일 수치 계산",
+  step_dup: "중복 등록 확인",
   req_not_registrable: "이 기사는 등록할 수 없습니다.",
   req_fail: "보내지 못했습니다. 링크를 확인하고 다시 시도해 주세요.",
   req_need_link: "기사 링크를 먼저 넣어 주세요.",
@@ -302,6 +320,12 @@ en: {
   req_sending: "Sending",
   req_done: "Your request was received. It will be registered after a check.",
   req_checking: "Checking whether this is a corporate bond article. Please wait a moment.",
+  step_read: "Reading the article",
+  step_date: "Finding the article date",
+  step_offshore: "Checking it is a domestic issue",
+  step_corp: "Looking for a corporate bond issuer",
+  step_build: "Computing the 20-day before and after figures",
+  step_dup: "Checking for duplicates",
   req_not_registrable: "This article cannot be registered.",
   req_fail: "Could not send. Check the link and try again.",
   req_need_link: "Paste the article link first.",
@@ -491,21 +515,70 @@ function setReqStatus(text, cls) {
   st.textContent = text;
   st.className = 'req-status' + (cls ? ' ' + cls : '');
 }
+const REQ_STEPS = ['read', 'date', 'offshore', 'corp', 'build', 'dup'];
+// The check runs these steps in this order. A rejection reason belongs to
+// exactly one of them, so a rejection also tells which steps had passed.
+const REASON_STEP = {
+  stage_http: 'read', stage_empty: 'read', stage_blocked: 'read', stage_network: 'read',
+  no_date: 'date', out_range: 'date',
+  offshore: 'offshore', not_corp: 'corp', duplicate: 'dup',
+};
+const STEP_STATES = ['waiting', 'running', 'done', 'failed'];
+// states: {step: 'waiting'|'running'|'done'|'failed'}. A step with no state is
+// shown neutral (the page does not know). null hides the list.
+function showSteps(states) {
+  const ol = document.getElementById('reqSteps');
+  ol.innerHTML = '';
+  if (!states) { ol.hidden = true; return; }
+  ol.hidden = false;
+  REQ_STEPS.forEach((id, i) => {
+    const li = document.createElement('li');
+    li.className = STEP_STATES.indexOf(states[id]) >= 0 ? states[id] : '';
+    li.textContent = (i + 1) + '. ' + t('step_' + id);
+    ol.appendChild(li);
+  });
+}
+// Progress comes from outside the page, so only known steps and states pass.
+function stepStatesFrom(progress) {
+  const out = {};
+  if (!progress || !Array.isArray(progress.steps)) return out;
+  progress.steps.forEach(s => {
+    if (s && REQ_STEPS.indexOf(s.id) >= 0 && STEP_STATES.indexOf(s.state) >= 0) out[s.id] = s.state;
+  });
+  return out;
+}
 function pollVerdict(key, tries) {
-  if (tries <= 0) { setReqStatus(t('req_done'), 'ok'); return; }
+  if (tries <= 0) { showSteps(null); setReqStatus(t('req_done'), 'ok'); return; }
   fetch('api/request-status?key=' + encodeURIComponent(key))
     .then(r => r.json())
     .then(v => {
-      if (!v.ok) { setReqStatus(t('req_done'), 'ok'); return; }
-      if (v.status === 'accepted') { setReqStatus(t('req_done'), 'ok'); return; }
+      if (!v.ok) { showSteps(null); setReqStatus(t('req_done'), 'ok'); return; }
+      if (v.status === 'accepted') {
+        const all = {};
+        REQ_STEPS.forEach(id => { all[id] = 'done'; });
+        showSteps(all);
+        setReqStatus(t('req_done'), 'ok');
+        return;
+      }
       if (v.status === 'rejected') {
+        const at = REQ_STEPS.indexOf(REASON_STEP[v.reason]);
+        if (at >= 0) {
+          const ss = {};
+          REQ_STEPS.forEach((id, i) => { ss[id] = i < at ? 'done' : (i === at ? 'failed' : 'waiting'); });
+          showSteps(ss);
+        } else showSteps(null);
         const reason = LANG === 'en' ? (v.reason_en || v.reason_ko) : (v.reason_ko || v.reason_en);
         setReqStatus(t('req_not_registrable') + (reason ? ' ' + reason : ''), 'err');
         return;
       }
-      setTimeout(() => pollVerdict(key, tries - 1), 10000);
+      const ss = stepStatesFrom(v.progress);
+      showSteps(ss);
+      const running = REQ_STEPS.findIndex(id => ss[id] === 'running');
+      const n = running >= 0 ? running + 1 : REQ_STEPS.filter(id => ss[id] === 'done').length;
+      setReqStatus(t('req_checking') + (n > 0 ? ' (' + n + '/' + REQ_STEPS.length + ')' : ''), '');
+      setTimeout(() => pollVerdict(key, tries - 1), 4000);
     })
-    .catch(() => { setReqStatus(t('req_done'), 'ok'); });
+    .catch(() => { showSteps(null); setReqStatus(t('req_done'), 'ok'); });
 }
 async function sendRequest() {
   const link = document.getElementById('reqLink').value.trim();
@@ -519,6 +592,7 @@ async function sendRequest() {
     setReqStatus(t('req_need_email'), 'err');
     return;
   }
+  showSteps(null);
   setReqStatus(t('req_sending'), '');
   try {
     const r = await fetch('api/request-event', {
@@ -528,8 +602,9 @@ async function sendRequest() {
     });
     const data = await r.json();
     if (data.ok && data.key) {
+      showSteps({});
       setReqStatus(t('req_checking'), '');
-      pollVerdict(data.key, 30);
+      pollVerdict(data.key, 75);
     } else if (data.ok) setReqStatus(t('req_done'), 'ok');
     else setReqStatus(t('req_fail'), 'err');
   } catch (e) {
