@@ -28,7 +28,6 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_DATA = os.path.join(
@@ -40,8 +39,7 @@ STR = {
         "no_date": "기사에서 날짜를 찾지 못해 분석할 수 없습니다.",
         "offshore": "해외에서 발행한 채권이라 국내 체결 데이터에 흔적이 남지 않습니다. 이 모니터는 국내 회사채 체결만 다룹니다.",
         "not_corp": "회사채 사건으로 읽히지 않습니다. 기사에서 국내 회사채 발행자를 찾지 못했고 회사채 관련 표현도 없었습니다. 이 페이지는 회사채 사건만 다룹니다.",
-        "out_range": "데이터 범위 밖의 기사입니다. 체결 데이터는 2024년 4월부터 있어 그 이전 기사는 읽을 수 없습니다.",
-        "future_date": "기사 날짜가 오늘보다 뒤라 아직 사건으로 등록할 수 없습니다.",
+        "out_range": "데이터 범위 밖의 기사입니다. 기사 작성일이 체결 데이터 범위({start} ~ {end})에 없어 분석할 수 없습니다.",
         "duplicate": "이미 등록된 사건입니다. 같은 기사나 같은 날짜의 같은 발행자 사건이 이미 있습니다.",
         "note": "자동 분석 카드입니다. 기사를 읽어 날짜와 발행자를 추정했고, 판정은 사람이 쓴 문장이 아니라 전후 20일 중앙값 수치로 자동 생성했습니다.",
         "group_only": "기사에서 특정 발행자를 찾지 못해 시장 전체로 읽었습니다.",
@@ -59,8 +57,7 @@ STR = {
         "no_date": "No date could be found in the article, so it cannot be analyzed.",
         "offshore": "This bond was issued offshore, so it leaves no trace in domestic trade data. This monitor covers domestic corporate bond trades only.",
         "not_corp": "This does not read as a corporate bond event. No domestic corporate bond issuer was found in the article, and there was no corporate bond wording either. This page covers corporate bond events only.",
-        "out_range": "This article is outside the data range. Trade data starts in April 2024, so earlier articles cannot be read.",
-        "future_date": "The article date is in the future, so it cannot be registered as an event yet.",
+        "out_range": "This article is outside the data range. Its publication date is not within the trade data range ({start} to {end}), so it cannot be analyzed.",
         "duplicate": "This event is already registered. The same article, or the same issuer on the same date, already has an event.",
         "note": "This is an automatic analysis card. The date and issuer were extracted from the article, and the verdict is generated from 20-day median figures, not hand-written.",
         "group_only": "No specific issuer was found in the article, so this is read at the whole-market level.",
@@ -222,11 +219,10 @@ def build_payload(ana, parsed, url, outlet, issuer_index):
     head = parsed["title"] + "\n" + parsed["body"][:2000]
     if not d:
         return None, "no_date"
-    if d < dates[0]:
+    # Supported period is judged on the article's own date against the
+    # trade data span, not against today's date.
+    if d < dates[0] or d > dates[-1]:
         return None, "out_range"
-    today = datetime.now(timezone(timedelta(hours=9))).strftime("%Y%m%d")
-    if d > today:
-        return None, "future_date"
     if OFFSHORE.search(head):
         return None, "offshore"
     issuer = find_issuer(ana, parsed["title"], parsed["body"])
@@ -472,10 +468,14 @@ def fetch_article(url):
     return None, err
 
 
-def reject(reason):
+def reject(reason, dates=None):
+    fmt = {}
+    if dates:
+        fmt = {"start": ana_fmt(dates[0]), "end": ana_fmt(dates[-1])}
     print(json.dumps({"ok": False, "reason": reason,
-                      "reason_ko": STR["ko"][reason],
-                      "reason_en": STR["en"][reason]}, ensure_ascii=False))
+                      "reason_ko": STR["ko"][reason].format(**fmt),
+                      "reason_en": STR["en"][reason].format(**fmt)},
+                     ensure_ascii=False))
     return 3
 
 
@@ -508,7 +508,7 @@ def main():
     payload, reason = build_payload(ana, parsed, url, outlet_for(url),
                                     issuer_index)
     if reason:
-        return reject(reason)
+        return reject(reason, ana["dates"])
 
     registry = []
     if os.path.exists(args.registry):

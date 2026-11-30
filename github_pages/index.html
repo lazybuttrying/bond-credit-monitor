@@ -938,7 +938,7 @@ const ANA_STR = {
     no_date: "기사에서 날짜를 찾지 못해 분석할 수 없습니다.",
     offshore: "해외에서 발행한 채권이라 국내 체결 데이터에 흔적이 남지 않습니다. 이 모니터는 국내 회사채 체결만 다룹니다.",
     not_corp: "회사채 사건으로 읽히지 않습니다. 기사에서 국내 회사채 발행자를 찾지 못했고 회사채 관련 표현도 없었습니다. 이 페이지는 회사채 사건만 다룹니다.",
-    out_range: "데이터 범위 밖의 기사입니다. 체결 데이터는 2024년 4월부터 있어 그 이전 기사는 읽을 수 없습니다.",
+    out_range: "데이터 범위 밖의 기사입니다. 기사 작성일이 체결 데이터 범위({start} ~ {end})에 없어 분석할 수 없습니다.",
     note: "자동 분석 카드입니다. 기사를 읽어 날짜와 발행자를 추정했고, 판정은 사람이 쓴 문장이 아니라 전후 20일 중앙값 수치로 자동 생성했습니다.",
     group_only: "기사에서 특정 발행자를 찾지 못해 시장 전체로 읽었습니다.",
     narrowed: "좁아졌습니다", widened: "넓어졌습니다", flat: "거의 그대로였습니다",
@@ -967,7 +967,7 @@ const ANA_STR = {
     no_date: "No date could be found in the article, so it cannot be analyzed.",
     offshore: "This bond was issued offshore, so it leaves no trace in domestic trade data. This monitor covers domestic corporate bond trades only.",
     not_corp: "This does not read as a corporate bond event. No domestic corporate bond issuer was found in the article, and there was no corporate bond wording either. This page covers corporate bond events only.",
-    out_range: "This article is outside the data range. Trade data starts in April 2024, so earlier articles cannot be read.",
+    out_range: "This article is outside the data range. Its publication date is not within the trade data range ({start} to {end}), so it cannot be analyzed.",
     note: "This is an automatic analysis card. The date and issuer were extracted from the article, and the verdict is generated from 20-day median figures, not hand-written.",
     group_only: "No specific issuer was found in the article, so this is read at the whole-market level.",
     narrowed: "narrowed", widened: "widened", flat: "barely moved",
@@ -1149,7 +1149,11 @@ function buildAnalyzed(parsed, url, outlet) {
   const d = parsed.dateStr;
   const head = parsed.title + '\n' + parsed.body.slice(0, 2000);
   if (!d) return { rejected: 'no_date', reasonKo: ANA_STR.ko.no_date, reasonEn: ANA_STR.en.no_date };
-  if (d < dates[0]) return { rejected: 'out_range', reasonKo: ANA_STR.ko.out_range, reasonEn: ANA_STR.en.out_range };
+  // Supported period is judged on the article's own date against the trade data span, not today's date.
+  if (d < dates[0] || d > dates[dates.length - 1]) {
+    const rng = s => s.replace('{start}', anaFmt(dates[0])).replace('{end}', anaFmt(dates[dates.length - 1]));
+    return { rejected: 'out_range', reasonKo: rng(ANA_STR.ko.out_range), reasonEn: rng(ANA_STR.en.out_range) };
+  }
   if (/(달러채|해외\s*공모채|외화채|달러\s*표시|글로벌\s*공모채)/.test(head)) {
     return { rejected: 'offshore', reasonKo: ANA_STR.ko.offshore, reasonEn: ANA_STR.en.offshore };
   }
