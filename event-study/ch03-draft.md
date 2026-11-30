@@ -25,8 +25,9 @@ Rules:
 - Chapter 3 reads the table through `ksic_for(issuer, event_date)` (see `ch04-draft.md`) and never slices code strings. It uses the returned `group` and `division`.
 - Main firm, by Chapter 4 status:
   - `pending`: hold with reason `waiting for Chapter 4 KSIC group`.
+  - `held`: hold with reason `KSIC held: <reason>`. Chapter 4 has stopped for an operator decision, so it ends when the operator decides, not by itself.
   - `unclassified`: hold with reason `KSIC unavailable: <reason>`. This is terminal, not "waiting".
-  - `non_corporate`: hold with reason `non-corporate issuer`.
+  - `not_applicable`: hold with reason `non-corporate issuer`, and the record has no peer group. This is Chapter 4's renamed `non_corporate` status. It is set only when the issuer type is confirmed, never from a missing code.
 - Chapter 3 does not guess and does not read KSIC from DART itself.
 - A candidate that is not `classified` is excluded and logged with its Chapter 4 status and reason. It is never guessed.
 - Master issuers can share a `corp_code` (for example 한국주택금융공사 and 한국주택금융공사MBS). Step 1 dedupes candidates by `corp_code` and excludes any candidate with the main firm's `corp_code`.
@@ -62,7 +63,7 @@ Every step is logged `done`, `rejected` or `held`, with a reason.
 **Step 1 — Universe.** All master issuers in the same KSIC group (3-digit level, Chapter 4 table), excluding:
 
 - the main firm itself;
-- non-corporate issuers;
+- non-corporate issuers (Chapter 4 status `not_applicable`);
 - issuers whose Chapter 4 `peer_group` id equals the main firm's, meaning the same parent or business group (a shock to the parent would contaminate the peer). A null id never matches. This id is not the `peer_group` output record defined in section 9;
 - issuers with no Chapter 4 code.
 
