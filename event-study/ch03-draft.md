@@ -62,7 +62,7 @@ Every step is logged `done`, `rejected` or `held`, with a reason.
 
 - the main firm itself;
 - non-corporate issuers;
-- issuers sharing a parent or business group with the main firm (a shock to the parent would contaminate the peer);
+- issuers whose Chapter 4 `peer_group` id equals the main firm's, meaning the same parent or business group (a shock to the parent would contaminate the peer). A null id never matches. This id is not the `peer_group` output record defined in section 9;
 - issuers with no Chapter 4 code.
 
 **Step 2 — Size band.** Keep candidates whose size is between 70% and 130% of the main firm's at the measurement date (market cap in `v1-listed`, total assets in `v1-unlisted`). Candidates with unusable equity or missing financials are rejected here.
@@ -169,6 +169,6 @@ Six items per peer. No peer ships without all six.
 
 ## 11. Requirements this places on other chapters and code
 
-- **Chapter 4:** publish the issuer-to-KSIC table for all master issuers, one revision, not only the main firm.
+- **Chapter 4:** publish the issuer-to-KSIC table for all master issuers, one revision, not only the main firm. It also carries `stock_code` and the `peer_group` group id used by Step 1.
 - **`fetch_dart.py`:** it currently pulls only the 2024 annual report. It needs quarterly and half-year report codes, receipt dates, and total assets (the same account table it already reads for equity).
 - **Chapter 10:** render `held` as "peer group pending", `shortfall` with the actual count, and `v1-unlisted` with its "industry and size only" note.

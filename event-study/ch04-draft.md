@@ -1,6 +1,6 @@
 # Chapter 4 — KSIC table (first draft)
 
-**Status:** first draft. Nothing here is decided. Open questions are in section 10, and four facts must be verified before any build (section 11).
+**Status:** first draft with the five open questions decided (section 10). Four facts must still be verified before any build (section 11).
 
 ## 1. Purpose
 
@@ -32,6 +32,10 @@ Three layers, so each fact has one writer.
 | `kind` | `corporate`, `non_corporate` (government, central bank, local government), or `spc` |
 | `match_method` | `exact`, `hint`, `manual`, `partial` |
 | `match_status` | `confirmed` or `needs_review` |
+| `peer_group` | id of the parent or business group the issuer belongs to (for example one id for 신한은행 and 신한카드), or null when no group is known |
+| `peer_group_source` | citation for the group id, or `none` when `peer_group` is null |
+
+`peer_group` here is a **group id** that Chapter 3 uses to exclude same-group siblings. It is not Chapter 3's output record, which is also called `peer_group` and lives in `validated_events.json`. The two live in different files. Null means "no group known", not "verified standalone".
 
 A `partial` match is always `needs_review`. Until confirmed, the issuer's status is `pending` and it is excluded from Chapter 3's universe. Duplicate names are resolved with `stock_code` and `modify_date`, never "last wins".
 
@@ -60,6 +64,7 @@ Chapter 3 calls `ksic_for(issuer, event_date)` and gets one record:
 ```json
 {
   "issuer": "...", "corp_code": "...", "stock_code": null, "kind": "corporate",
+  "peer_group": null,
   "status": "classified | pending | unclassified | non_corporate",
   "reason": null,
   "revision": "...", "code": "...", "title": "...", "division": "..", "group": "..."
@@ -83,6 +88,8 @@ Chapter 3 calls `ksic_for(issuer, event_date)` and gets one record:
 
 Not used: `industry_of()`, KRX sector classes (a different scheme), and any guess from the issuer name.
 
+**Group id (`peer_group`) sources.** The public business-group designation list, plus a small manual list for financial groups (현대, 신한, 하나, KB, 우리 and similar) kept in the same overrides file with a citation. Which list and how much of the master it covers is verified in section 11. Chapter 4 never infers a group from the issuer name.
+
 ## 6. Validation
 
 A build fails if any of these is false:
@@ -93,6 +100,7 @@ A build fails if any of these is false:
 4. `division` and `group` are the prefixes of `code`.
 5. No `partial` identity match is `classified`.
 6. No two master issuers with the same `corp_code` disagree on code.
+7. A non-null `peer_group` has a `peer_group_source` other than `none`, and issuers sharing a `corp_code` share a `peer_group`.
 
 ## 7. Lifecycle
 
@@ -112,14 +120,17 @@ A build fails if any of these is false:
 - SPVs usually have no DART company record, so they will be `unclassified`, and an SPV main firm gets no peer group.
 - Financial issuers (cards, capital, leasing, public financial institutions) will cluster in a few 3-digit groups. This is a property of KSIC, not of this table.
 - A firm's own industry changes are not tracked.
+- A null `peer_group` means unknown, so sibling exclusion in Chapter 3 is only as complete as the group list.
 
-## 10. Open questions
+## 10. Decisions
 
-1. **Who owns issuer-to-`corp_code` for all master issuers?** Recommendation: Chapter 2 owns it and Chapter 4 reads it. If Chapter 2 only carries the main firm, Chapter 4 must build it (section 3.1) and Chapter 2 reads from here. Either way there must be one writer.
-2. **Which revisions ship in v1?** The data starts 2024-04-08. If the 11th revision applies from 2024-01-01, only one revision is needed. If it applies from 2024-07-01, events from April to June 2024 need the 10th. Depends on the verification below.
-3. **Concordance policy.** Convert only when 1:1 or N:1, otherwise `pending`. Acceptable, or should Chapter 4 require the DART revision to match and never convert?
-4. **SPVs as `unclassified`.** Acceptable for v1? Revisit after the first build shows how many of the 394 are SPVs.
-5. **Parent and business group.** The Chapter 3 review added "exclude peers sharing a parent or group with the main firm", but no chapter supplies that data. Options: add a `business_group` field to the identity table (public group designation list plus a small manual list for the financial groups), or defer sibling exclusion to v1.1. Recommendation: add the field here.
+| Question | Decision |
+|---|---|
+| Who owns issuer-to-`corp_code` for all master issuers | Chapter 2 owns it and Chapter 4 reads it. If Chapter 2 turns out to carry only the main firm, Chapter 4 builds the mapping (section 3.1) and Chapter 2 reads it from here. There is one writer either way. |
+| Which revisions ship in v1 | Exactly the revisions whose in-force interval overlaps the data window (data starts 2024-04-08). If the 11th revision is in force by that date, ship the 11th only. Otherwise ship the 10th and the 11th. Settled by verification item 1 in section 11. |
+| Concordance policy | Convert only when the 3-digit mapping is 1:1 or N:1. A 1:N mapping is `pending` with reason `ambiguous concordance`. |
+| SPVs | `unclassified` in v1, reason `no DART company record`. An SPV main firm gets no peer group. Revisit after the first build shows how many of the 394 are SPVs. |
+| Parent and business group | Add `peer_group` (group id) and `peer_group_source` to the identity table (section 3.1). Chapter 3 Step 1 excludes candidates whose `peer_group` equals the main firm's. A null id never matches. |
 
 ## 11. Verify before building
 
@@ -129,6 +140,7 @@ These came from a web search and could not be confirmed from primary sources in 
 2. **10th revision effective date.** Take it from the same primary source. It is not used in code until read there.
 3. **What `induty_code` means in DART.** Which revision, and 3-digit or 5-digit. Call `company.json` for about 10 issuers, including some whose code changed between the 10th and 11th revisions, and compare against the official tables.
 4. **Official code tables and concordance** for each shipped revision, from the Statistics Korea classification portal.
+5. **Group list.** Which public business-group designation list to use, and how many of the master issuers it covers. The remainder goes in the manual list.
 
 Also, after identity resolution, count issuers per status and per 3-digit group. That count is the open dry run in Chapter 3 (median group size).
 
