@@ -121,13 +121,15 @@ Still open:
 |---|---|
 | `fetch_kospi.py` | Fetches the Naver KOSPI series, parses decimal closes, and writes `kospi_daily.json`. Append-only: a stored row is never rewritten and a mismatch is reported. A same-day row is skipped until 16:00 KST. A parse failure or empty response exits without writing. |
 | `kospi_daily.json` | The cached series: 708 rows to 2026-11-27, with source metadata. |
+| `align_events.py` | Aligns every event in `registered_events.json` (read-only) and writes `kospi_alignment.json`: the section 7 record plus the rebased line, per event id. |
+| `kospi_alignment.json` | Output of the above. Both registered events (2026-09-04 and 2026-09-17) are `done`, 41 of 41 closes. |
 | `align_kospi.py` | Aligns an event date: resolves t = 0, both windows, missing days, raw closes at t = -1 and t = 0, the status and the log. Returns the section 7 record and the rebased line. `--self-test` runs the built-in checks. |
 
 Not built yet:
 
-- Writing the record into an event file (open item above).
+- Writing the record into an event file. The records sit in `kospi_alignment.json` until the open item above is decided; no event file was changed.
 - The chart line and card on the pages.
-- The nightly job. `fetch_kospi.py` is written to be run from it, but no workflow calls it.
+- The nightly job. This repository has no nightly bond-fetch workflow (only register, publish and a weekly self-test), so there was nothing to append to. Run `fetch_kospi.py` then `align_events.py`.
 - The calendar cross-check against bond dates (section 3). It needs the bond data, which is not in this repository.
 - The KRX access check and the switch to KRX.
 
