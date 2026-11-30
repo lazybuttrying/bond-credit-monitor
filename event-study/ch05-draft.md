@@ -1,0 +1,109 @@
+# Chapter 5. Market Index Alignment: design draft
+
+Status: DRAFT, not final. Defaults for the five open questions are applied (section 8); change any of them and this revises.
+Nothing in this chapter is built yet. Section 6 records what was and was not checked.
+
+## 1. Scope
+
+One extra line on the event chart: the KOSPI index, aligned to the same trading days as the other four lines. Chapter 5 only aligns and displays. It does not compute abnormal returns.
+
+## 2. The index
+
+- KOSPI only. Daily close in index points, price only.
+- No dividends, no total return. The page says so.
+- KOSDAQ is out of v1.
+- Funding cost is not a line at all.
+
+## 3. The series
+
+- One cached file, `kospi_daily.json`, one row per KRX trading day, 2024-01-01 to 2026-12-31.
+- Appended nightly with the bond fetch. History is never rewritten.
+- The KOSPI series defines the trading-day calendar. Bond dates align to it by trading-day index, not calendar date.
+- Append completed sessions only. A same-day row fetched before the close may be a partial bar.
+- Calendar cross-check: any date with bond data but no KOSPI row is flagged as a calendar gap, because bonds only trade on KRX open days. A silent gap would shorten every window that spans it.
+
+## 4. The window
+
+- t = 0 is the event date. If it is not a trading day, t = 0 moves to the next trading day. Both dates are recorded.
+- Event window [-20, +20], 41 trading days, matching Chapter 1's coverage rule so all four lines cover the same days.
+- Estimation window [-120, -21], 100 trading days, aligned now for later market-model work. No abnormal returns are computed here.
+- Total span per event: t = -120 to t = +20, 141 trading days.
+- No interpolation, ever. A missing close is `null`, listed, and the alignment is marked partial. A window day outside the series bounds counts as missing, so an event whose +20 has not happened yet stays partial and is re-evaluated nightly as the series grows. A missing close at t = 0 fails the alignment.
+
+## 5. Display
+
+- Raw closes are always stored.
+- The chart shows the line rebased to 100 at t = -1: `rebased(t) = 100 * close(t) / close(-1)`. Spreads in basis points and the index in points then share one view.
+- The chart shows [-10, +10] by default with the full [-20, +20] one click away. Coverage is always 20.
+- The card shows the raw closes at t = -1 and t = 0.
+- If the close at t = -1 is `null`, no rebased line is drawn and the alignment is at least partial.
+- The page label reads "KOSPI, price index, no dividends" plus the source label from section 6.
+
+## 6. Source and the KRX access check
+
+Target source: the KRX index service (`krx.index.kospi`). Build source until that is confirmed: a public display source, labelled as such.
+
+What is established in this repository:
+
+- Nothing here uses a KRX `AUTH_KEY` or the `krx.index.kospi` endpoint. The existing stock-price code (`build_divergence.py`) reads Naver `fchart` closes, although the page note calls them "KRX closes".
+- Naver `fchart` serves KOSPI with `symbol=KOSPI`. A probe on 2026-11-30 with `count=1000` returned 1000 daily rows from 2022-10-27 to 2026-11-30, so the series bounds in section 3 are covered. The last row was the current day, so the nightly job must not trust it before the close.
+- Index closes carry decimals (`2525.69`). The existing parser regex in `build_divergence.py` expects an integer close (`(\d+)`), so it would drop them. The index fetch needs its own parser.
+
+What is not established:
+
+- Whether the existing KRX approval covers the index service. KRX approves each API service separately, and the link on file is described as the bond market service, so coverage is probably not there. That description comes from the earlier discussion. It is not recorded anywhere in this repository.
+- No KRX call has been made and no key has been looked at in this work.
+
+The check, in order:
+
+1. Look at the approved-service list in the KRX portal account. This needs no key value.
+2. Only if the index service is listed, call `krx.index.kospi` for `20240102` through the key channel that already exists.
+3. On a 403 or an unauthorised-service error, stop and report. Do not apply for the index service and do not create a new key silently.
+
+Switching to KRX: build from Naver now, labelled "Naver Finance (display source, not an official KRX series)". After KRX access is confirmed, fetch KRX for the full history and switch only if every overlapping date matches to 2 decimals. Any mismatch is listed and blocks the switch.
+
+Risk: the Naver endpoint is unofficial and has no stated service guarantee. A format change would break the nightly append, so the job fails loudly and never writes a partial row.
+
+## 7. The record per event
+
+Attached to the event in `validated_events.json`:
+
+| Field | Content |
+|---|---|
+| index | `KOSPI` |
+| source, source_endpoint, retrieved_on | where the numbers came from and when |
+| price_only | `true` |
+| series_bounds | first and last date in `kospi_daily.json` |
+| t0 | event date and the t = 0 trading date used (equal unless moved) |
+| event_window, estimation_window | date ranges for [-20, +20] and [-120, -21] |
+| trading_days_present, missing_days | counts and the list of missing days |
+| close_t_minus_1, close_t0 | raw closes |
+| rebase_rule | `100 * close(t) / close(-1)` |
+| alignment_status | `done`, `partial`, `soft anchor` or `rejected` |
+| alignment_log | step-by-step log of how t = 0 and each window were resolved |
+
+Status meanings:
+
+- `done`: all 41 event-window closes present.
+- `partial`: at least one event-window close is `null` or outside the series bounds, and the t = 0 close is present.
+- `soft anchor`: t = 0 moved to the next trading day.
+- `rejected`: the t = 0 close is missing.
+
+Precedence when more than one applies: `rejected`, then `partial`, then `soft anchor`, then `done`. The t = 0 move is always recorded in the `t0` field, so it is never hidden by `partial`.
+
+## 8. The five questions, with the defaults applied
+
+| # | Question | Default applied |
+|---|---|---|
+| 1 | Event window | Coverage [-20, +20]; chart shows [-10, +10] by default |
+| 2 | Estimation window | 100 trading days, [-120, -21] |
+| 3 | Rebase or second axis | Rebase to 100 at t = -1; raw closes always stored |
+| 4 | If KRX fails | Naver as the labelled display source until KRX is confirmed |
+| 5 | KOSDAQ | Out of v1 |
+
+## 9. Open items
+
+- `validated_events.json` is not in this repository. The nearest file is `registered_events.json`. Say where the record should live, or whether `validated_events.json` is created as part of Chapter 5.
+- Chapter 1's coverage rule is quoted from the earlier draft. It is not in this repository, so the 41-day match is not checked here.
+- The status precedence in section 7 and the reading of `soft anchor` as "t = 0 moved" are my interpretation. Confirm or correct them.
+- The KRX portal check in section 6 needs someone with the portal account.
