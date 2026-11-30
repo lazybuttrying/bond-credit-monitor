@@ -11,13 +11,14 @@
     "retrieved_on": "2026-11-30",
     "price_only": true,
     "series_bounds": {
-     "first_date": "2024-01-02",
+     "first_date": "2022-10-04",
      "last_date": "2026-11-27"
     },
     "rebase_rule": "100 * close(t) / close(-1)",
     "t0": {
      "event_date": "2026-09-04",
-     "t0_date": "2026-09-04"
+     "t0_date": "2026-09-04",
+     "moved": false
     },
     "event_window": {
      "t": [
@@ -105,13 +106,14 @@
     "retrieved_on": "2026-11-30",
     "price_only": true,
     "series_bounds": {
-     "first_date": "2024-01-02",
+     "first_date": "2022-10-04",
      "last_date": "2026-11-27"
     },
     "rebase_rule": "100 * close(t) / close(-1)",
     "t0": {
      "event_date": "2026-09-17",
-     "t0_date": "2026-09-17"
+     "t0_date": "2026-09-17",
+     "moved": false
     },
     "event_window": {
      "t": [

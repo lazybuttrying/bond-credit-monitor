@@ -18,6 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)  # import the sibling module however the script is launched
 
 from align_kospi import align, load_series, rebase  # noqa: E402
+from jsonio import write_atomic  # noqa: E402
 
 EVENTS = os.path.join(HERE, os.pardir, "registered_events.json")
 OUT = os.path.join(HERE, "kospi_alignment.json")
@@ -48,11 +49,10 @@ def main():
             "rebased": {str(t): v for t, v in rebase(e_closes).items()},
         }
 
-    with open(OUT, "w") as f:
-        json.dump({"index": meta["index"], "price_only": True,
-                   "source_series": "kospi_daily.json", "events": out},
-                  f, ensure_ascii=False, indent=1)
-        f.write("\n")
+    write_atomic(OUT, json.dumps(
+        {"index": meta["index"], "price_only": True,
+         "source_series": "kospi_daily.json", "events": out},
+        ensure_ascii=False, indent=1) + "\n")
 
     for eid, v in out.items():
         r = v["record"]

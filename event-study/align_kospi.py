@@ -4,6 +4,10 @@
 Implements ch05-draft.md sections 3, 4, 5 and 7. Pure alignment and display
 values: no abnormal returns are computed here.
 
+alignment_status is one of done, partial, rejected. Whether t = 0 was moved to
+the next trading day is the separate boolean t0.moved (null when t = 0 could not
+be placed).
+
     python3 align_kospi.py 2026-09-04          # print the record for one date
     python3 align_kospi.py --self-test         # run the built-in checks
 """
@@ -60,11 +64,19 @@ def align(event_date, meta, dates, closes, window=None):
     }
 
     # t = 0: the event date, or the next trading day if it is not one.
+    # An event dated before the series cannot be placed: whether its own date was
+    # a trading day is unknown, so "the next trading day" would be a guess.
+    if event_date < dates[0]:
+        log.append(f"event date {event_date} is before the first series date "
+                   f"{dates[0]}; t = 0 cannot be placed")
+        rec.update(t0={"event_date": event_date, "t0_date": None, "moved": None},
+                   alignment_status="rejected", alignment_log=log)
+        return rec, {}
     idx0 = bisect.bisect_left(dates, event_date)
     if idx0 >= len(dates):
         log.append(f"event date {event_date} is after the last series date "
                    f"{dates[-1]}; t = 0 is not in the series yet")
-        rec.update(t0={"event_date": event_date, "t0_date": None},
+        rec.update(t0={"event_date": event_date, "t0_date": None, "moved": None},
                    alignment_status="rejected", alignment_log=log)
         return rec, {}
     t0_date = dates[idx0]
@@ -74,8 +86,6 @@ def align(event_date, meta, dates, closes, window=None):
                    f"trading day {t0_date}")
     else:
         log.append(f"{event_date} is a trading day; t = 0")
-    if idx0 == 0 and moved:
-        log.append("t = 0 is the first series row; the event date is before the series start")
 
     elo, ehi = window or EVENT_WINDOW
     slo, shi = ESTIMATION_WINDOW
@@ -99,15 +109,14 @@ def align(event_date, meta, dates, closes, window=None):
     elif e_missing:
         status = "partial"
         log.append(f"{len(e_missing)} event-window day(s) missing; marked partial")
-    elif moved:
-        status = "soft anchor"
-        log.append("all event-window closes present; t = 0 was moved, so soft anchor")
     else:
         status = "done"
         log.append("all event-window closes present; done")
 
+    # Status says whether the closes are all there. Whether t = 0 was moved is a
+    # separate fact, kept in t0.moved, so neither hides the other.
     rec.update(
-        t0={"event_date": event_date, "t0_date": t0_date},
+        t0={"event_date": event_date, "t0_date": t0_date, "moved": moved},
         event_window={"t": [elo, ehi], "from": date_at(elo), "to": date_at(ehi)},
         estimation_window={"t": [slo, shi], "from": date_at(slo), "to": date_at(shi)},
         trading_days_present={"event": e_present, "estimation": s_present},
@@ -144,6 +153,7 @@ def _self_test():
     ev = dates[150]
     rec, c = align(ev, meta, dates, closes)
     assert rec["alignment_status"] == "done", rec
+    assert rec["t0"]["moved"] is False
     assert rec["trading_days_present"] == {"event": 41, "estimation": 100}
     assert rec["close_t0"] == closes[150] and rec["close_t_minus_1"] == closes[149]
     assert rebase(c)[-1] == 100.0 and rebase(c)[0] == round(100 * closes[150] / closes[149], 4)
@@ -151,25 +161,42 @@ def _self_test():
     # Non-trading day moves t = 0 forward and both dates are kept.
     rec, _ = align("2024-03-01", meta, dates, closes)
     assert rec["t0"]["event_date"] == "2024-03-01" and rec["t0"]["t0_date"] == "2024-03-04"
-    # Event window is fully inside the series, so the move alone gives soft anchor;
-    # the truncated estimation window is recorded but does not change the status.
-    assert rec["alignment_status"] == "soft anchor", rec
+    # The event window is fully inside the series, so the closes are complete: the
+    # status is done and the move shows only in t0.moved. The truncated estimation
+    # window is recorded but does not change the status.
+    assert rec["alignment_status"] == "done", rec
+    assert rec["t0"]["moved"] is True
     assert rec["trading_days_present"]["event"] == 41
     assert rec["trading_days_present"]["estimation"] < 100
 
     # Too close to the series start: -20 is outside bounds, so partial.
     rec, _ = align(dates[10], meta, dates, closes)
     assert rec["alignment_status"] == "partial", rec
+    assert rec["t0"]["moved"] is False
     assert rec["missing_days"]["event"][0]["reason"] == "outside series bounds"
 
-    # Soft anchor on a weekend date with a complete window.
-    mid = dates[100]
-    wk = dt.date.fromisoformat(mid) + dt.timedelta(days=1)
-    while wk.weekday() < 5:  # find the next Saturday after dates[100]
-        wk += dt.timedelta(days=1)
-    rec, _ = align(wk.isoformat(), meta, dates, closes)
-    assert rec["alignment_status"] == "soft anchor", rec
-    assert rec["t0"]["t0_date"] > rec["t0"]["event_date"]
+    def next_saturday_after(iso):
+        s = dt.date.fromisoformat(iso) + dt.timedelta(days=1)
+        while s.weekday() != 5:
+            s += dt.timedelta(days=1)
+        return s.isoformat()
+
+    # Weekend event date with a complete window: done, moved.
+    wk = next_saturday_after(dates[100])
+    rec, _ = align(wk, meta, dates, closes)
+    assert rec["alignment_status"] == "done", rec
+    assert rec["t0"]["moved"] is True and rec["t0"]["t0_date"] > wk
+
+    # Moved AND partial: both facts survive, neither hides the other.
+    wk = next_saturday_after(dates[190])
+    rec, _ = align(wk, meta, dates, closes)
+    assert rec["alignment_status"] == "partial", rec
+    assert rec["t0"]["moved"] is True, rec["t0"]
+
+    # An event dated before the series cannot be placed (not shifted to row 0).
+    rec, _ = align("2023-12-29", meta, dates, closes)
+    assert rec["alignment_status"] == "rejected" and rec["t0"]["t0_date"] is None
+    assert rec["t0"]["moved"] is None
 
     # A null close inside the event window is listed, not interpolated: partial.
     bad = list(closes); bad[155] = None
@@ -191,7 +218,10 @@ def _self_test():
     assert all(m["reason"] == "outside series bounds" for m in rec["missing_days"]["event"])
 
     # Event after the series end cannot resolve t = 0.
-    assert align("2030-01-01", meta, dates, closes)[0]["alignment_status"] == "rejected"
+    rec, _ = align("2030-01-01", meta, dates, closes)
+    assert rec["alignment_status"] == "rejected" and rec["t0"]["moved"] is None
+    assert {align(d, meta, dates, closes)[0]["alignment_status"]
+            for d in (dates[150], dates[10], "2030-01-01")} <= {"done", "partial", "rejected"}
     print("self-test ok")
 
 
