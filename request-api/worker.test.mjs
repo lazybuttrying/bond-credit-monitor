@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import worker from './_worker.js';
 
 const TOKEN = 'a'.repeat(40);
-const FIRE_URL = 'https://api.anthropic.com/v1/claude_code/routines/trig_TEST/fire';
+const DISPATCH = 'https://api.github.com/repos/lazybuttrying/bond-credit-monitor/actions/workflows/check-requests.yml/dispatches';
 
 function fakeR2() {
   const m = new Map();
@@ -33,7 +33,10 @@ function setup(extra = {}) {
     const res = await worker.fetch(new Request('https://example.test' + path, {
       method, headers, body: body === undefined ? undefined : JSON.stringify(body),
     }), env, ctx);
-    return { status: res.status, body: await res.json() };
+    const text = await res.text();
+    let parsed = null;
+    try { parsed = JSON.parse(text); } catch (e) { /* an HTML page */ }
+    return { status: res.status, body: parsed, text };
   };
   const settle = () => Promise.all(waits.splice(0));
   return { env, call, settle };
@@ -59,32 +62,35 @@ test('a valid request is stored, an invalid one is refused', async () => {
   assert.equal(bad.status, 400);
 });
 
-test('the checker is fired once per request with the right headers, and not when unset', async () => {
+test('the checker workflow is started once per request with the right call, and not when unset', async () => {
   const f = stubFetch();
   try {
     const none = setup();
     await submit(none.call); await none.settle();
-    assert.equal(f.calls.length, 0, 'no fire without FIRE_URL and FIRE_TOKEN');
+    assert.equal(f.calls.length, 0, 'no start without GH_DISPATCH_TOKEN');
 
-    const wrongHost = setup({ FIRE_URL: 'https://evil.example/fire', FIRE_TOKEN: 't' });
-    await submit(wrongHost.call); await wrongHost.settle();
-    assert.equal(f.calls.length, 0, 'a FIRE_URL outside the routines API is ignored');
+    const badRepo = setup({ GH_DISPATCH_TOKEN: 't', GH_REPO: 'evil.example/x/../y' });
+    await submit(badRepo.call); await badRepo.settle();
+    assert.equal(f.calls.length, 0, 'a malformed repository name is ignored');
+    const badFlow = setup({ GH_DISPATCH_TOKEN: 't', GH_WORKFLOW: '../x.yml' });
+    await submit(badFlow.call); await badFlow.settle();
+    assert.equal(f.calls.length, 0, 'a malformed workflow name is ignored');
 
-    const s = setup({ FIRE_URL, FIRE_TOKEN: 'sk-ant-oat01-x' });
-    const r = await submit(s.call); await s.settle();
+    const s = setup({ GH_DISPATCH_TOKEN: 'ghp_secret' });
+    await submit(s.call); await s.settle();
     assert.equal(f.calls.length, 1);
-    assert.equal(f.calls[0].url, FIRE_URL);
+    assert.equal(f.calls[0].url, DISPATCH);
     assert.equal(f.calls[0].init.method, 'POST');
-    assert.equal(f.calls[0].init.headers.Authorization, 'Bearer sk-ant-oat01-x');
-    assert.equal(f.calls[0].init.headers['anthropic-version'], '2023-06-01');
-    assert.equal(JSON.parse(f.calls[0].init.body).text, 'new request: ' + r.body.key);
+    assert.equal(f.calls[0].init.headers.Authorization, 'Bearer ghp_secret');
+    assert.ok(f.calls[0].init.headers['User-Agent'], 'the GitHub API requires a User-Agent');
+    assert.deepEqual(JSON.parse(f.calls[0].init.body), { ref: 'main' });
   } finally { f.restore(); }
 });
 
-test('fires are capped per hour, and a failing fire does not fail the request', async () => {
+test('starts are capped per hour, and a failing start does not fail the request', async () => {
   const f = stubFetch();
   try {
-    const s = setup({ FIRE_URL, FIRE_TOKEN: 't', FIRE_MAX_PER_HOUR: '2' });
+    const s = setup({ GH_DISPATCH_TOKEN: 't', FIRE_MAX_PER_HOUR: '2' });
     for (let i = 0; i < 4; i++) {
       const r = await submit(s.call, 'https://news.example/a' + i);
       assert.equal(r.status, 200);
@@ -93,10 +99,56 @@ test('fires are capped per hour, and a failing fire does not fail the request', 
     assert.equal(f.calls.length, 2);
 
     globalThis.fetch = async () => { throw new Error('network down'); };
-    const s2 = setup({ FIRE_URL, FIRE_TOKEN: 't' });
+    const s2 = setup({ GH_DISPATCH_TOKEN: 't' });
     const r = await submit(s2.call); await s2.settle();
     assert.equal(r.status, 200);
   } finally { f.restore(); }
+});
+
+test('the approve token is stored but never returned to the submitter or the public status', async () => {
+  const s = setup({ ADMIN_TOKEN: TOKEN });
+  const r = await submit(s.call);
+  assert.deepEqual(Object.keys(r.body).sort(), ['key', 'ok']);
+  const rec = JSON.parse(s.env.REQUESTS.m.get(r.body.key));
+  assert.ok(rec.approve_token.length >= 32);
+  const st = await s.call('/api/request-status?key=' + r.body.key);
+  assert.equal(st.text.includes(rec.approve_token), false);
+  const admin = await s.call('/api/admin/request?key=' + r.body.key, { token: TOKEN });
+  assert.equal(admin.body.record.approve_token, rec.approve_token, 'the checker needs it for the owner link');
+});
+
+test('approval: the key alone does not approve, a GET only shows a button, a POST approves once', async () => {
+  const s = setup();
+  const key = (await submit(s.call)).body.key;
+  const base = key.slice('requests/'.length);
+  const tok = JSON.parse(s.env.REQUESTS.m.get(key)).approve_token;
+  const url = t => '/api/approve-request?key=' + key + (t === undefined ? '' : '&t=' + t);
+
+  assert.equal((await s.call(url())).status, 403, 'the submitter knows the key but not the token');
+  assert.equal((await s.call(url('x'.repeat(64)))).status, 403);
+  assert.equal((await s.call(url(), { method: 'POST' })).status, 403);
+
+  const page = await s.call(url(tok));
+  assert.equal(page.status, 200);
+  assert.match(page.text, /<form method="post">/);
+  assert.equal(s.env.REQUESTS.m.has('approvals/' + base), false, 'opening the link does not approve');
+
+  const done = await s.call(url(tok), { method: 'POST' });
+  assert.equal(done.status, 200);
+  assert.ok(s.env.REQUESTS.m.has('approvals/' + base));
+  assert.match((await s.call(url(tok))).text, /이미 승인/);
+
+  assert.equal((await s.call('/api/approve-request?key=requests/missing.json&t=' + tok)).status, 404);
+  assert.equal((await s.call('/api/approve-request?key=bad&t=' + tok)).status, 400);
+  assert.equal((await s.call(url(tok), { method: 'PUT' })).status, 405);
+});
+
+test('a request stored before approve tokens existed cannot be approved', async () => {
+  const s = setup();
+  const key = 'requests/2026-11-01T00-00-00-000Z-old000.json';
+  s.env.REQUESTS.m.set(key, JSON.stringify({ article_url: 'https://news.example/old', requester_email: 'u@example.com' }));
+  assert.equal((await s.call('/api/approve-request?key=' + key)).status, 403);
+  assert.equal((await s.call('/api/approve-request?key=' + key + '&t=')).status, 403);
 });
 
 test('the admin API is off without a strong token and needs the bearer token', async () => {

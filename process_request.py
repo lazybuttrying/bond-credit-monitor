@@ -1,40 +1,46 @@
 #!/usr/bin/env python3
 """Check pending event-registration requests through the request worker's
-admin API.
+admin API. No AI is involved: it is a plain script that a GitHub Actions
+workflow (check-requests.yml) runs.
 
 For each pending request it claims the request, runs the six-step check
 (register_event.py in --dry-run mode, the same code the registration workflow
-uses), pushes the live step progress, writes the verdict, and prints one JSON
-line per request. For an accepted request that line carries a short
-notification text for the owner, with the approval link.
-
-The checker is a Claude routine, but this script has no dependency on it: any
-runner with the two settings below can use it.
+uses), pushes the live step progress, and writes the verdict. For an accepted
+request it can email the owner, with the approval link, before the verdict is
+written, so a failed email leaves the request pending and it is retried.
 
 Environment:
   REQUEST_API_TOKEN  required for anything but --dry-run. Bearer token for the
                      worker's /api/admin/* endpoints (the worker's ADMIN_TOKEN).
   REQUEST_API_BASE   optional, default https://sdykim.me/bond-credit-monitor/api
+  With --send-mail:
+  SMTP_HOST, MAIL_TO       required
+  SMTP_PORT                optional, default 465 (implicit TLS); any other port uses STARTTLS
+  SMTP_USER, SMTP_PASSWORD optional login
+  MAIL_FROM                optional, default SMTP_USER
 
 Usage:
-  process_request.py --all               # every pending request
+  process_request.py --all --send-mail   # what the workflow runs
   process_request.py --key requests/X.json
-  process_request.py --all --dry-run     # run the checks, write nothing
+  process_request.py --all --dry-run     # run the checks, write and send nothing
 
-Everything in a request (link, note, email) and everything read from an
-article is untrusted text, and anyone can submit a request. So what this script
-prints is limited to fields that are safe by construction: the request key
-(made by the worker), a rejection reason code (from a fixed list), and the
-notification text, which holds only the issuer name (picked from the known
-issuer list), the article date (digits) and the approval link. The note and the
-article title are never printed unless --with-email is given. That option adds
-a fuller owner email built from them, with control characters removed and
-lengths capped; it exists for callers that accept passing that text on.
+Public logs. This repository is public, and so are its Actions logs. The request
+key and the owner's approval link are credentials, so with --send-mail (or
+--redact) the output holds only a short id (a hash of the key), the outcome and
+a reason code. Never print the key, the approval link, the requester's email or
+the note in that mode.
+
+Anyone can submit a request, so its link, note and email are untrusted text.
+Nothing here executes or interprets them; the email body is plain text built
+with control characters removed and lengths capped.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
+import smtplib
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -43,6 +49,7 @@ import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_BASE = "https://sdykim.me/bond-credit-monitor/api"
@@ -87,8 +94,8 @@ class Api:
     def verdict(self, key, body):
         return self.call("POST", "/admin/verdict?key=" + key, body)
 
-    def approve_url(self, key):
-        return f"{self.base}/approve-request?key={key}"
+    def approve_url(self, key, token):
+        return f"{self.base}/approve-request?key={key}&t={token}"
 
 
 def clean(value, limit):
@@ -107,12 +114,11 @@ def kst(iso):
         return clean(iso, 40)
 
 
-def notify_text(api, key, result):
-    """Short owner notification built only from safe fields."""
-    issuer = clean(result.get("issuer"), 60) or "발행자 없음"
-    date = re.sub(r"[^0-9-]", "", str(result.get("date") or ""))[:10]
-    return (f"[회사채 모니터] 사건 등록 요청 · {issuer} · {date or '날짜 없음'} · "
-            f"승인: {api.approve_url(key)}")
+def approval_line(api, key, record):
+    token = str(record.get("approve_token") or "")
+    if len(token) < 32:
+        return "승인 링크를 만들 수 없습니다 (승인 토큰이 없는 오래된 요청)"
+    return api.approve_url(key, token)
 
 
 def owner_email(api, key, record, result):
@@ -126,11 +132,40 @@ def owner_email(api, key, record, result):
         f" / 날짜 {clean(result.get('date'), 20)}",
         f"- 요청자 이메일: {clean(record.get('requester_email'), 200)}",
         f"- 메모: {clean(record.get('note'), 200) or '(없음)'}",
-        f"- 승인하기: {api.approve_url(key)}",
+        f"- 승인하기: {approval_line(api, key, record)}",
         "",
         "승인 링크를 누르면 사건 등록이 바로 진행됩니다.",
     ]
     return {"subject": EMAIL_SUBJECT, "body": "\n".join(lines)}
+
+
+def smtp_settings():
+    """SMTP settings from the environment, or None when host or recipient is unset."""
+    env = os.environ
+    host, to = env.get("SMTP_HOST", ""), env.get("MAIL_TO", "")
+    if not host or not to:
+        return None
+    user = env.get("SMTP_USER", "")
+    return {"host": host, "port": int(env.get("SMTP_PORT") or 465), "user": user,
+            "password": env.get("SMTP_PASSWORD", ""), "to": to,
+            "from": env.get("MAIL_FROM") or user}
+
+
+def send_mail(settings, subject, body):
+    msg = EmailMessage()
+    msg["Subject"], msg["From"], msg["To"] = subject, settings["from"], settings["to"]
+    msg.set_content(body)
+    ctx = ssl.create_default_context()
+    if settings["port"] == 465:
+        server = smtplib.SMTP_SSL(settings["host"], settings["port"], context=ctx, timeout=30)
+    else:
+        server = smtplib.SMTP(settings["host"], settings["port"], timeout=30)
+    with server as conn:
+        if settings["port"] != 465:
+            conn.starttls(context=ctx)
+        if settings["user"]:
+            conn.login(settings["user"], settings["password"])
+        conn.send_message(msg)
 
 
 def run_check(url, script, registry, on_progress):
@@ -220,6 +255,15 @@ def process_one(api, item, args):
     if verdict is None:
         summary.update(outcome="error", reason=f"check could not run (exit {code})")
         return summary
+    if verdict["status"] == "accepted" and args.send_mail and not args.dry_run:
+        mail = owner_email(api, key, record, result)
+        try:
+            send_mail(args.smtp, mail["subject"], mail["body"])
+            summary["mailed"] = True
+        except Exception as e:  # the class name only: details could carry the SMTP login
+            summary.update(outcome="error", mailed=False,
+                           reason=f"mail failed ({type(e).__name__})")
+            return summary
     if not args.dry_run:
         try:
             api.verdict(key, verdict)
@@ -232,11 +276,18 @@ def process_one(api, item, args):
     summary.update(outcome=verdict["status"], dry_run=args.dry_run)
     if verdict["status"] == "rejected":
         summary["reason"] = verdict["reason"]
-    else:
-        summary["notify"] = notify_text(api, key, result)
-        if args.with_email:
-            summary["email"] = owner_email(api, key, record, result)
+    elif args.with_email:
+        summary["email"] = owner_email(api, key, record, result)
     return summary
+
+
+def public_view(summary):
+    """What is safe to print into a public log: no key, no link, no email."""
+    out = {"id": hashlib.sha256(summary["key"].encode()).hexdigest()[:8]}
+    for k in ("outcome", "reason", "mailed"):
+        if k in summary:
+            out[k] = summary[k]
+    return out
 
 
 def main(argv=None):
@@ -246,8 +297,12 @@ def main(argv=None):
     which.add_argument("--key", metavar="requests/X.json")
     ap.add_argument("--dry-run", action="store_true",
                     help="run the checks but write no claim, progress or verdict")
+    ap.add_argument("--send-mail", action="store_true",
+                    help="email the owner for each accepted request (needs SMTP_HOST and MAIL_TO); implies --redact")
+    ap.add_argument("--redact", action="store_true",
+                    help="print only a short id, the outcome and a reason code (for public logs)")
     ap.add_argument("--with-email", action="store_true",
-                    help="also print a fuller owner email that includes the note and article title")
+                    help="print the owner email text for each accepted request (not with --redact)")
     ap.add_argument("--script", default=os.path.join(HERE, "register_event.py"))
     ap.add_argument("--registry", default=os.path.join(HERE, "registered_events.json"))
     args = ap.parse_args(argv)
@@ -256,7 +311,15 @@ def main(argv=None):
     if not token:
         print("set REQUEST_API_TOKEN", file=sys.stderr)
         return 2
-    api = Api(os.environ.get("REQUEST_API_BASE", DEFAULT_BASE), token)
+    args.smtp = smtp_settings() if args.send_mail else None
+    if args.send_mail and args.smtp is None:
+        print("--send-mail needs SMTP_HOST and MAIL_TO", file=sys.stderr)
+        return 2
+    redact = args.redact or args.send_mail
+    if redact and args.with_email:
+        print("--with-email cannot be combined with --redact or --send-mail", file=sys.stderr)
+        return 2
+    api = Api(os.environ.get("REQUEST_API_BASE") or DEFAULT_BASE, token)
     try:
         if args.all:
             items = api.pending()
@@ -269,7 +332,7 @@ def main(argv=None):
     for item in items:
         summary = process_one(api, item, args)
         failed = failed or summary["outcome"] == "error"
-        print(json.dumps(summary, ensure_ascii=False), flush=True)
+        print(json.dumps(public_view(summary) if redact else summary, ensure_ascii=False), flush=True)
     if not items:
         print(json.dumps({"outcome": "none_pending"}), flush=True)
     return 1 if failed else 0

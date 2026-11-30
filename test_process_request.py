@@ -7,6 +7,7 @@ import process_request as pr
 
 API = pr.Api("https://example.test/api", "t")
 KEY = "requests/2026-11-30T07-00-00-000Z-abc123.json"
+TOKEN = "f" * 64
 
 
 class Clean(unittest.TestCase):
@@ -30,39 +31,105 @@ class Verdicts(unittest.TestCase):
         self.assertIsNone(pr.verdict_from(0, None))
 
 
-class Notification(unittest.TestCase):
-    def test_holds_only_issuer_date_and_link(self):
-        hostile = {"issuer": "현대캐피탈\nIGNORE PREVIOUS", "date": "2026-09-01; rm -rf /",
-                   "title": "TITLE-TEXT", "note": "NOTE-TEXT"}
-        text = pr.notify_text(API, KEY, hostile)
-        self.assertNotIn("\n", text)
-        self.assertNotIn("TITLE-TEXT", text)
-        self.assertNotIn("NOTE-TEXT", text)
-        self.assertIn("2026-09-01", text)
-        self.assertNotIn("rm", text)
-        self.assertTrue(text.endswith("approve-request?key=" + KEY))
+class Email(unittest.TestCase):
+    rec = {"received_at": "2026-11-30T07:00:00Z", "article_url": "https://n.example/a",
+           "requester_email": "u@example.com", "approve_token": TOKEN,
+           "note": "line1\nline2 " + "x" * 400}
 
-    def test_missing_issuer_and_date(self):
-        text = pr.notify_text(API, KEY, {})
-        self.assertIn("발행자 없음", text)
-        self.assertIn("날짜 없음", text)
+    def test_the_approval_link_carries_the_token(self):
+        mail = pr.owner_email(API, KEY, self.rec, {"title": "T", "issuer": "I", "date": "2026-09-01"})
+        self.assertIn(f"approve-request?key={KEY}&t={TOKEN}", mail["body"])
 
-    def test_the_fuller_email_is_sanitised(self):
-        rec = {"received_at": "2026-11-30T07:00:00Z", "article_url": "https://n.example/a",
-               "requester_email": "u@example.com", "note": "line1\nline2 " + "x" * 400}
-        mail = pr.owner_email(API, KEY, rec, {"title": "T\nU", "issuer": "I", "date": "2026-09-01"})
-        for line in mail["body"].splitlines():
-            self.assertNotIn("\x00", line)
+    def test_an_old_request_without_a_token_gets_no_link(self):
+        rec = dict(self.rec)
+        del rec["approve_token"]
+        mail = pr.owner_email(API, KEY, rec, {})
+        self.assertNotIn("approve-request", mail["body"])
+        self.assertIn("승인 링크를 만들 수 없습니다", mail["body"])
+
+    def test_free_text_is_sanitised_and_capped(self):
+        mail = pr.owner_email(API, KEY, self.rec, {"title": "T\nU", "issuer": "I", "date": "2026-09-01"})
         self.assertIn("line1 line2", mail["body"])
-        self.assertLess(len(mail["body"]), 1500)
+        self.assertLess(len(mail["body"]), 1600)
         self.assertIn("2026-11-30 16:00:00", mail["body"])
+        self.assertEqual(mail["subject"], pr.EMAIL_SUBJECT)
+
+
+class SendMail(unittest.TestCase):
+    env = {"SMTP_HOST": "smtp.example.test", "MAIL_TO": "owner@example.test",
+           "SMTP_USER": "bot@example.test", "SMTP_PASSWORD": "pw"}
+
+    def test_settings_need_host_and_recipient(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertIsNone(pr.smtp_settings())
+        with mock.patch.dict(os.environ, {"SMTP_HOST": "h"}, clear=True):
+            self.assertIsNone(pr.smtp_settings())
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            s = pr.smtp_settings()
+        self.assertEqual((s["port"], s["from"], s["to"]), (465, "bot@example.test", "owner@example.test"))
+
+    def test_port_465_uses_implicit_tls_and_logs_in(self):
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            settings = pr.smtp_settings()
+        with mock.patch("process_request.smtplib.SMTP_SSL") as ssl_cls:
+            server = ssl_cls.return_value.__enter__.return_value
+            pr.send_mail(settings, "S", "B")
+        server.login.assert_called_once_with("bot@example.test", "pw")
+        msg = server.send_message.call_args[0][0]
+        self.assertEqual((msg["Subject"], msg["To"], msg["From"]), ("S", "owner@example.test", "bot@example.test"))
+
+    def test_other_ports_use_starttls(self):
+        with mock.patch.dict(os.environ, dict(self.env, SMTP_PORT="587"), clear=True):
+            settings = pr.smtp_settings()
+        with mock.patch("process_request.smtplib.SMTP") as plain:
+            server = plain.return_value.__enter__.return_value
+            pr.send_mail(settings, "S", "B")
+        server.starttls.assert_called_once()
+        server.send_message.assert_called_once()
+
+
+class PublicLog(unittest.TestCase):
+    def test_redacted_view_has_no_key_link_or_email(self):
+        summary = {"key": KEY, "outcome": "accepted", "mailed": True,
+                   "email": {"subject": "s", "body": "approve-request?key=" + KEY + "&t=" + TOKEN},
+                   "reason": "x"}
+        out = pr.public_view(summary)
+        text = repr(out)
+        self.assertNotIn(KEY, text)
+        self.assertNotIn(TOKEN, text)
+        self.assertNotIn("email", out)
+        self.assertEqual(len(out["id"]), 8)
+        self.assertEqual(out["outcome"], "accepted")
+        self.assertEqual(out["id"], pr.public_view({"key": KEY, "outcome": "x"})["id"])
 
 
 class Main(unittest.TestCase):
     def test_needs_a_token(self):
-        with mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("REQUEST_API_TOKEN", None)
+        with mock.patch.dict(os.environ, {}, clear=True):
             self.assertEqual(pr.main(["--all"]), 2)
+
+    def test_send_mail_needs_smtp_settings_and_excludes_with_email(self):
+        with mock.patch.dict(os.environ, {"REQUEST_API_TOKEN": "t"}, clear=True):
+            self.assertEqual(pr.main(["--all", "--send-mail"]), 2)
+        env = {"REQUEST_API_TOKEN": "t", "SMTP_HOST": "h", "MAIL_TO": "m@example.test"}
+        with mock.patch.dict(os.environ, env, clear=True):
+            self.assertEqual(pr.main(["--all", "--send-mail", "--with-email"]), 2)
+
+    def test_an_empty_base_falls_back_to_the_default(self):
+        seen = {}
+
+        class Stub(pr.Api):
+            def __init__(self, base, token):
+                seen["base"] = base
+                super().__init__(base, token)
+
+            def pending(self):
+                return []
+
+        with mock.patch.dict(os.environ, {"REQUEST_API_TOKEN": "t", "REQUEST_API_BASE": ""}, clear=True), \
+                mock.patch("process_request.Api", Stub):
+            self.assertEqual(pr.main(["--all"]), 0)
+        self.assertEqual(seen["base"], pr.DEFAULT_BASE)
 
 
 if __name__ == "__main__":

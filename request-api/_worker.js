@@ -7,13 +7,19 @@
 // owner approval (prefix approvals/) for a stored request; the same
 // scheduled check then registers the approved event.
 //
-// Checker access. The checker (a Claude routine) never touches R2 directly.
-// It uses the /api/admin/* endpoints below, which need the ADMIN_TOKEN secret
-// as a bearer token and stay off (404) until that secret is set. When a
-// request arrives and FIRE_URL and FIRE_TOKEN are set, the worker fires the
-// routine once so the check starts at once; at most FIRE_MAX_PER_HOUR fires
-// per hour (default 10). A request that was not fired for is still picked up
-// by the next run, because the checker lists every pending request.
+// Checker access. The checker is a GitHub Actions workflow (check-requests.yml)
+// and no AI is involved. It never touches R2 directly. It uses the
+// /api/admin/* endpoints below, which need the ADMIN_TOKEN secret as a bearer
+// token and stay off (404) until that secret is set. When a request arrives and
+// GH_DISPATCH_TOKEN is set, the worker starts that workflow once, so the check
+// begins at once; at most FIRE_MAX_PER_HOUR starts per hour (default 10). A
+// request that was not started for is still picked up by the next run, because
+// the checker lists every pending request, and an hourly schedule backs it up.
+//
+// Approval. Each request gets a random approve_token that is kept in the stored
+// record and never returned to the submitter. The owner's approval link carries
+// it, because the submitter knows the request key.
+
 function json(obj, status) {
   return new Response(JSON.stringify(obj), {
     status: status || 200,
@@ -47,6 +53,7 @@ async function handleRequest(request, env, ctx) {
     article_url: link,
     requester_email: email,
     note: note,
+    approve_token: crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, ''),
   };
   try {
     await env.REQUESTS.put(key, JSON.stringify(record, null, 2), {
@@ -59,15 +66,19 @@ async function handleRequest(request, env, ctx) {
   return json({ ok: true, key });
 }
 
-const FIRE_PREFIX = 'https://api.anthropic.com/v1/claude_code/routines/';
+const NAME_OK = /^[A-Za-z0-9._-]+$/;
 
-// Start the checker routine. No retry: the API has no idempotency key, so a
-// retry could start a second session. Failure is harmless because the next
-// run lists every pending request.
+// Start the checker workflow. No retry: a duplicate start is harmless (the
+// workflow runs one at a time and claims each request), and a missed start is
+// covered by the hourly schedule. Failure never fails the request.
 async function fireChecker(env, key) {
   try {
-    if (!env.FIRE_URL || !env.FIRE_TOKEN) return;
-    if (!String(env.FIRE_URL).startsWith(FIRE_PREFIX)) return;
+    if (!env.GH_DISPATCH_TOKEN) return;
+    const repo = String(env.GH_REPO || 'lazybuttrying/bond-credit-monitor');
+    const workflow = String(env.GH_WORKFLOW || 'check-requests.yml');
+    const parts = repo.split('/');
+    if (parts.length !== 2 || !NAME_OK.test(parts[0]) || !NAME_OK.test(parts[1])) return;
+    if (!/^[A-Za-z0-9._-]+\.ya?ml$/.test(workflow)) return;
     const max = Number(env.FIRE_MAX_PER_HOUR) || 10;
     const capKey = 'meta/fires-' + new Date().toISOString().slice(0, 13) + '.json';
     let used = 0;
@@ -77,15 +88,16 @@ async function fireChecker(env, key) {
     await env.REQUESTS.put(capKey, JSON.stringify({ count: used + 1 }), {
       httpMetadata: { contentType: 'application/json' },
     });
-    await fetch(env.FIRE_URL, {
+    await fetch('https://api.github.com/repos/' + repo + '/actions/workflows/' + workflow + '/dispatches', {
       method: 'POST',
       headers: {
-        'Authorization': 'Bearer ' + env.FIRE_TOKEN,
-        'anthropic-version': '2023-06-01',
-        'anthropic-beta': 'experimental-cc-routine-2026-04-01',
+        'Authorization': 'Bearer ' + env.GH_DISPATCH_TOKEN,
+        'Accept': 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'bond-credit-monitor-worker',
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ text: 'new request: ' + key }),
+      body: JSON.stringify({ ref: 'main' }),
     });
   } catch (e) {
     // swallowed on purpose, see above
@@ -146,11 +158,12 @@ function esc(s) {
 }
 
 async function handleApprove(request, env) {
-  if (request.method !== 'GET') {
+  if (request.method !== 'GET' && request.method !== 'POST') {
     return page('잘못된 요청', '<p>이 링크는 브라우저로 여는 승인 링크입니다.</p>', 405);
   }
   const url = new URL(request.url);
   const key = url.searchParams.get('key') || '';
+  const token = url.searchParams.get('t') || '';
   if (!/^requests\/[A-Za-z0-9][A-Za-z0-9._-]*\.json$/.test(key)) {
     return page('잘못된 승인 링크', '<p>승인 링크 형식이 올바르지 않습니다.</p>', 400);
   }
@@ -169,6 +182,19 @@ async function handleApprove(request, env) {
   } catch (e) {
     return page('요청을 읽을 수 없음', '<p>저장된 요청 내용을 읽지 못했습니다.</p>', 500);
   }
+  // The submitter knows the request key, so the key alone must not approve.
+  const expected = String(record.approve_token || '');
+  if (expected.length < 32 || !sameSecret(token, expected)) {
+    return page('승인할 수 없는 링크', '<p>승인 링크가 올바르지 않거나 오래된 링크입니다.</p>', 403);
+  }
+  if (request.method === 'GET') {
+    // Opening the link only shows a button. Link previews and scanners open
+    // links, so a GET never approves.
+    return page('이 요청을 승인할까요?',
+      '<p>기사 링크: <a href="' + esc(record.article_url || '') + '">'
+      + esc(record.article_url || '') + '</a></p>'
+      + '<form method="post"><button type="submit" style="font-size:16px;padding:8px 18px">승인</button></form>');
+  }
   try {
     await env.REQUESTS.put('approvals/' + base, JSON.stringify({
       approved_at: new Date().toISOString(),
@@ -182,8 +208,7 @@ async function handleApprove(request, env) {
   return page('승인되었습니다',
     '<p>이 사건의 등록이 진행됩니다.</p>'
     + '<p>기사 링크: <a href="' + esc(record.article_url || '') + '">'
-    + esc(record.article_url || '') + '</a></p>'
-    + '<p>등록이 끝나면 채팅으로 알려드립니다.</p>');
+    + esc(record.article_url || '') + '</a></p>');
 }
 
 // ---- checker (admin) API -------------------------------------------------
