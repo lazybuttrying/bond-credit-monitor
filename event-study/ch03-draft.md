@@ -22,8 +22,14 @@ Chapter 3 picks exactly 5 peers for the main firm, each with a written reason.
 Rules:
 
 - Chapter 3 never classifies a firm. The KSIC code is written once by Chapter 4 and read here, for the main firm and for every candidate, from the same table and the same revision.
-- If the main firm's code has not landed, Chapter 3 holds with reason `waiting for Chapter 4 KSIC group`. It does not guess and does not read KSIC from DART itself.
-- A candidate with no Chapter 4 code is excluded and logged as `no KSIC code`. It is never guessed.
+- Chapter 3 reads the table through `ksic_for(issuer, event_date)` (see `ch04-draft.md`) and never slices code strings. It uses the returned `group` and `division`.
+- Main firm, by Chapter 4 status:
+  - `pending`: hold with reason `waiting for Chapter 4 KSIC group`.
+  - `unclassified`: hold with reason `KSIC unavailable: <reason>`. This is terminal, not "waiting".
+  - `non_corporate`: hold with reason `non-corporate issuer`.
+- Chapter 3 does not guess and does not read KSIC from DART itself.
+- A candidate that is not `classified` is excluded and logged with its Chapter 4 status and reason. It is never guessed.
+- Master issuers can share a `corp_code` (for example 한국주택금융공사 and 한국주택금융공사MBS). Step 1 dedupes candidates by `corp_code` and excludes any candidate with the main firm's `corp_code`.
 - A held record must render on the page as "peer group pending", not as an empty section.
 
 ## 3. Method and variants
