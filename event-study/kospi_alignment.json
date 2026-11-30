@@ -1,0 +1,197 @@
+{
+ "index": "KOSPI",
+ "price_only": true,
+ "source_series": "kospi_daily.json",
+ "events": {
+  "reg-20260904-383": {
+   "record": {
+    "index": "KOSPI",
+    "source": "Naver Finance fchart (display source, not an official KRX series)",
+    "source_endpoint": "https://fchart.stock.naver.com/sise.nhn?symbol=KOSPI",
+    "retrieved_on": "2026-11-30",
+    "price_only": true,
+    "series_bounds": {
+     "first_date": "2022-10-04",
+     "last_date": "2026-11-27"
+    },
+    "rebase_rule": "100 * close(t) / close(-1)",
+    "t0": {
+     "event_date": "2026-09-04",
+     "t0_date": "2026-09-04",
+     "moved": false
+    },
+    "event_window": {
+     "t": [
+      -20,
+      20
+     ],
+     "from": "2026-08-06",
+     "to": "2026-10-07"
+    },
+    "estimation_window": {
+     "t": [
+      -120,
+      -21
+     ],
+     "from": "2026-03-12",
+     "to": "2026-08-05"
+    },
+    "trading_days_present": {
+     "event": 41,
+     "estimation": 100
+    },
+    "missing_days": {
+     "event": [],
+     "estimation": []
+    },
+    "close_t_minus_1": 6579.48,
+    "close_t0": 6687.21,
+    "alignment_status": "done",
+    "alignment_log": [
+     "2026-09-04 is a trading day; t = 0",
+     "event window [-20, 20]: 41 of 41 closes present",
+     "estimation window [-120, -21]: 100 of 100 closes present (recorded only, does not change the status)",
+     "all event-window closes present; done"
+    ]
+   },
+   "rebased": {
+    "-20": 95.6972,
+    "-19": 95.1256,
+    "-18": 95.7471,
+    "-17": 96.4442,
+    "-16": 99.9933,
+    "-15": 103.5544,
+    "-14": 106.0561,
+    "-13": 104.413,
+    "-12": 98.3538,
+    "-11": 104.1508,
+    "-10": 105.0683,
+    "-9": 101.7856,
+    "-8": 102.4814,
+    "-7": 103.4764,
+    "-6": 105.0595,
+    "-5": 103.1826,
+    "-4": 103.6559,
+    "-3": 103.8957,
+    "-2": 99.7453,
+    "-1": 100.0,
+    "0": 101.6374,
+    "1": 106.3213,
+    "2": 105.7001,
+    "3": 107.1763,
+    "4": 106.9069,
+    "5": 105.0221,
+    "6": 101.5942,
+    "7": 100.7262,
+    "8": 102.1049,
+    "9": 102.066,
+    "10": 104.7838,
+    "11": 106.5087,
+    "12": 106.6636,
+    "13": 107.6213,
+    "14": 104.7156,
+    "15": 104.4279,
+    "16": 103.9298,
+    "17": 105.9559,
+    "18": 106.4482,
+    "19": 105.5006,
+    "20": 103.4109
+   }
+  },
+  "reg-20260917-g": {
+   "record": {
+    "index": "KOSPI",
+    "source": "Naver Finance fchart (display source, not an official KRX series)",
+    "source_endpoint": "https://fchart.stock.naver.com/sise.nhn?symbol=KOSPI",
+    "retrieved_on": "2026-11-30",
+    "price_only": true,
+    "series_bounds": {
+     "first_date": "2022-10-04",
+     "last_date": "2026-11-27"
+    },
+    "rebase_rule": "100 * close(t) / close(-1)",
+    "t0": {
+     "event_date": "2026-09-17",
+     "t0_date": "2026-09-17",
+     "moved": false
+    },
+    "event_window": {
+     "t": [
+      -20,
+      20
+     ],
+     "from": "2026-08-20",
+     "to": "2026-10-21"
+    },
+    "estimation_window": {
+     "t": [
+      -120,
+      -21
+     ],
+     "from": "2026-03-25",
+     "to": "2026-08-19"
+    },
+    "trading_days_present": {
+     "event": 41,
+     "estimation": 100
+    },
+    "missing_days": {
+     "event": [],
+     "estimation": []
+    },
+    "close_t_minus_1": 6717.97,
+    "close_t0": 6715.41,
+    "alignment_status": "done",
+    "alignment_log": [
+     "2026-09-17 is a trading day; t = 0",
+     "event window [-20, 20]: 41 of 41 closes present",
+     "estimation window [-120, -21]: 100 of 100 closes present (recorded only, does not change the status)",
+     "all event-window closes present; done"
+    ]
+   },
+   "rebased": {
+    "-20": 102.0037,
+    "-19": 102.9024,
+    "-18": 99.6873,
+    "-17": 100.3687,
+    "-16": 101.3433,
+    "-15": 102.8937,
+    "-14": 101.0555,
+    "-13": 101.5191,
+    "-12": 101.754,
+    "-11": 97.689,
+    "-10": 97.9385,
+    "-9": 99.5421,
+    "-8": 104.1295,
+    "-7": 103.5212,
+    "-6": 104.9668,
+    "-5": 104.7031,
+    "-4": 102.8571,
+    "-3": 99.4998,
+    "-2": 98.6497,
+    "-1": 100.0,
+    "0": 99.9619,
+    "1": 102.6237,
+    "2": 104.3131,
+    "3": 104.4647,
+    "4": 105.4027,
+    "5": 102.5569,
+    "6": 102.2751,
+    "7": 101.7873,
+    "8": 103.7717,
+    "9": 104.2538,
+    "10": 103.3257,
+    "11": 101.2791,
+    "12": 98.6299,
+    "13": 95.0323,
+    "14": 89.8389,
+    "15": 89.4438,
+    "16": 82.6771,
+    "17": 84.3715,
+    "18": 85.8594,
+    "19": 82.655,
+    "20": 85.3779
+   }
+  }
+ }
+}
