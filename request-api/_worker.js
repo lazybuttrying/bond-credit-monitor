@@ -60,7 +60,18 @@ async function handleStatus(request, env) {
   }
   const base = key.slice('requests/'.length);
   const verdict = await env.REQUESTS.get('verdicts/' + base);
-  if (!verdict) return json({ ok: true, status: 'pending' });
+  if (!verdict) {
+    // Optional: the checker may write progress/<base> while it runs
+    // (register_event.py --progress-file). The page only trusts known steps.
+    let progress = null;
+    try {
+      const p = await env.REQUESTS.get('progress/' + base);
+      if (p) progress = JSON.parse(await p.text());
+    } catch (e) {
+      progress = null;
+    }
+    return json({ ok: true, status: 'pending', progress });
+  }
   let v;
   try {
     v = JSON.parse(await verdict.text());

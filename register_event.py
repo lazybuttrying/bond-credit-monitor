@@ -16,6 +16,10 @@ Usage:
   register_event.py --url https://...
   register_event.py --issue-body "text containing the URL"
   register_event.py --url ... --dry-run
+  register_event.py --url ... --progress-file progress.json
+
+--progress-file writes the check's stage as it runs (see STEPS), so a caller
+can upload it for the page to show. Without it nothing changes.
 """
 import argparse
 import html as html_lib
@@ -74,6 +78,41 @@ STR = {
         "stage_network": "network error or timeout",
     },
 }
+
+# The check runs these steps in this order. The page shows the same six.
+STEPS = ("read", "date", "offshore", "corp", "build", "dup")
+# A rejection reason belongs to exactly one step.
+REASON_STEP = {
+    "stage_http": "read", "stage_empty": "read", "stage_blocked": "read",
+    "stage_network": "read",
+    "no_date": "date", "out_range": "date", "future_date": "date",
+    "offshore": "offshore", "not_corp": "corp", "duplicate": "dup",
+}
+
+
+class Progress:
+    """Records each step as waiting, running, done or failed.
+
+    With a path it rewrites that file atomically on every change. With no
+    path it only keeps the state, so callers never need to check.
+    """
+
+    def __init__(self, path=None):
+        self.path = path
+        self.state = {s: "waiting" for s in STEPS}
+
+    def set(self, step, state):
+        self.state[step] = state
+        if not self.path:
+            return
+        doc = {"total": len(STEPS),
+               "steps": [{"id": s, "state": self.state[s]} for s in STEPS],
+               "updated_at": datetime.now(timezone.utc).isoformat()}
+        tmp = self.path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(doc, f)
+        os.replace(tmp, self.path)
+
 
 OUTLETS = {
     "yna.co.kr": ["연합뉴스", "Yonhap News"],
@@ -215,11 +254,17 @@ def outlet_for(url):
     return OUTLETS.get(host, [host, host])
 
 
-def build_payload(ana, parsed, url, outlet, issuer_index):
-    """Port of buildAnalyzed. Returns (payload, None) or (None, reason)."""
+def build_payload(ana, parsed, url, outlet, issuer_index, progress=None):
+    """Port of buildAnalyzed. Returns (payload, None) or (None, reason).
+
+    `progress` is an optional Progress; the caller marks a step failed when a
+    reason comes back, and marks `build` done when a payload comes back.
+    """
+    step = progress.set if progress else (lambda *_: None)
     dates = ana["dates"]
     d = parsed["dateStr"]
     head = parsed["title"] + "\n" + parsed["body"][:2000]
+    step("date", "running")
     if not d:
         return None, "no_date"
     if d < dates[0]:
@@ -227,11 +272,17 @@ def build_payload(ana, parsed, url, outlet, issuer_index):
     today = datetime.now(timezone(timedelta(hours=9))).strftime("%Y%m%d")
     if d > today:
         return None, "future_date"
+    step("date", "done")
+    step("offshore", "running")
     if OFFSHORE.search(head):
         return None, "offshore"
+    step("offshore", "done")
+    step("corp", "running")
     issuer = find_issuer(ana, parsed["title"], parsed["body"])
     if not issuer and not BONDISH.search(head):
         return None, "not_corp"
+    step("corp", "done")
+    step("build", "running")
     if d in dates:
         c = dates.index(d)
     else:
@@ -486,7 +537,14 @@ def main():
     ap.add_argument("--data", default=DEFAULT_DATA)
     ap.add_argument("--registry", default=DEFAULT_REGISTRY)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--progress-file",
+                    help="write the check's stage here as it runs")
     args = ap.parse_args()
+    prog = Progress(args.progress_file)
+
+    def fail(reason):
+        prog.set(REASON_STEP[reason], "failed")
+        return reject(reason)
 
     url = args.url
     if not url and args.issue_body:
@@ -501,14 +559,18 @@ def main():
     ana = json.load(open(args.data, encoding="utf-8"))
     issuer_index = {nm: i for i, nm in enumerate(ana["issuers"])}
 
+    prog.set("read", "running")
     text, stage = fetch_article(url)
     if stage:
-        return reject(stage)
+        return fail(stage)
+    prog.set("read", "done")
     parsed = parse_article(text, url)
     payload, reason = build_payload(ana, parsed, url, outlet_for(url),
-                                    issuer_index)
+                                    issuer_index, prog)
     if reason:
-        return reject(reason)
+        return fail(reason)
+    prog.set("build", "done")
+    prog.set("dup", "running")
 
     registry = []
     if os.path.exists(args.registry):
@@ -516,18 +578,19 @@ def main():
     for e in registry:
         srcs = e.get("sources") or []
         if any(s.get("url") == url for s in srcs):
-            return reject("duplicate")
+            return fail("duplicate")
         if e.get("ana") == payload["ana"] and payload["ana"] is not None:
-            return reject("duplicate")
+            return fail("duplicate")
         if (e.get("ana") is None and payload["ana"] is None
                 and e.get("date_label") == payload["date_label"]):
-            return reject("duplicate")
+            return fail("duplicate")
     base_id = payload["id"]
     n = 2
     ids = {e["id"] for e in registry}
     while payload["id"] in ids:
         payload["id"] = f"{base_id}-{n}"
         n += 1
+    prog.set("dup", "done")
     if not args.dry_run:
         registry.append(payload)
         with open(args.registry, "w", encoding="utf-8") as f:
