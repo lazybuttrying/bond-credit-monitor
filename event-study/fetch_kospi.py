@@ -24,7 +24,9 @@ OUT = os.path.join(HERE, "kospi_daily.json")
 
 ENDPOINT = ("https://fchart.stock.naver.com/sise.nhn?symbol=KOSPI"
             "&timeframe=day&count=1200&requestType=0")
-BOUNDS = ("2024-01-01", "2026-12-31")
+# The start leaves room for the estimation window (120 trading days before the
+# earliest bond date, 2024-04-08, is late October 2023). The end is only a bound.
+BOUNDS = ("2023-01-01", "2026-12-31")
 KST = timezone(timedelta(hours=9))
 CLOSE_CUTOFF_HOUR = 16  # KRX closes 15:30 KST; wait until 16:00 to trust the bar
 
