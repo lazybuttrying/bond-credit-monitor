@@ -145,6 +145,9 @@ the project name (default `bond-credit-monitor`). The `publish-registered`
 workflow is separate: it copies the built page to the GitHub Pages serving
 repository.
 
+How submitted event requests are checked, and the worker's secrets and admin
+endpoints, are described in `request-api/README.md`.
+
 ## Running the pipeline
 
 Nightly (production, cron `bond-dashboard-refresh`, 22:40 KST):

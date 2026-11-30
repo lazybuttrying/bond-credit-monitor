@@ -5,8 +5,15 @@
 // REQUESTS, prefix requests/). A scheduled check picks new objects
 // up and reports them to the owner. The approve endpoint records an
 // owner approval (prefix approvals/) for a stored request; the same
-// scheduled check then registers the approved event. No third-party
-// service is used.
+// scheduled check then registers the approved event.
+//
+// Checker access. The checker (a Claude routine) never touches R2 directly.
+// It uses the /api/admin/* endpoints below, which need the ADMIN_TOKEN secret
+// as a bearer token and stay off (404) until that secret is set. When a
+// request arrives and FIRE_URL and FIRE_TOKEN are set, the worker fires the
+// routine once so the check starts at once; at most FIRE_MAX_PER_HOUR fires
+// per hour (default 10). A request that was not fired for is still picked up
+// by the next run, because the checker lists every pending request.
 function json(obj, status) {
   return new Response(JSON.stringify(obj), {
     status: status || 200,
@@ -14,7 +21,7 @@ function json(obj, status) {
   });
 }
 
-async function handleRequest(request, env) {
+async function handleRequest(request, env, ctx) {
   if (request.method !== 'POST') return json({ ok: false, error: 'method' }, 405);
   let body;
   try {
@@ -48,7 +55,41 @@ async function handleRequest(request, env) {
   } catch (e) {
     return json({ ok: false, error: 'store_failed' }, 502);
   }
+  if (ctx && ctx.waitUntil) ctx.waitUntil(fireChecker(env, key));
   return json({ ok: true, key });
+}
+
+const FIRE_PREFIX = 'https://api.anthropic.com/v1/claude_code/routines/';
+
+// Start the checker routine. No retry: the API has no idempotency key, so a
+// retry could start a second session. Failure is harmless because the next
+// run lists every pending request.
+async function fireChecker(env, key) {
+  try {
+    if (!env.FIRE_URL || !env.FIRE_TOKEN) return;
+    if (!String(env.FIRE_URL).startsWith(FIRE_PREFIX)) return;
+    const max = Number(env.FIRE_MAX_PER_HOUR) || 10;
+    const capKey = 'meta/fires-' + new Date().toISOString().slice(0, 13) + '.json';
+    let used = 0;
+    const cur = await env.REQUESTS.get(capKey);
+    if (cur) used = Number(JSON.parse(await cur.text()).count) || 0;
+    if (used >= max) return;
+    await env.REQUESTS.put(capKey, JSON.stringify({ count: used + 1 }), {
+      httpMetadata: { contentType: 'application/json' },
+    });
+    await fetch(env.FIRE_URL, {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer ' + env.FIRE_TOKEN,
+        'anthropic-version': '2023-06-01',
+        'anthropic-beta': 'experimental-cc-routine-2026-04-01',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ text: 'new request: ' + key }),
+    });
+  } catch (e) {
+    // swallowed on purpose, see above
+  }
 }
 
 async function handleStatus(request, env) {
@@ -145,10 +186,158 @@ async function handleApprove(request, env) {
     + '<p>등록이 끝나면 채팅으로 알려드립니다.</p>');
 }
 
+// ---- checker (admin) API -------------------------------------------------
+
+const REQ_KEY = /^requests\/[A-Za-z0-9][A-Za-z0-9._-]*\.json$/;
+const STEP_IDS = ['read', 'date', 'offshore', 'corp', 'build', 'dup'];
+const STEP_STATES = ['waiting', 'running', 'done', 'failed'];
+const CLAIM_STALE_MS = 15 * 60 * 1000;
+const PENDING_MAX = 25;
+
+function sameSecret(a, b) {
+  // Constant-time comparison; the lengths are compared over the longer one.
+  const enc = new TextEncoder();
+  const x = enc.encode(String(a)), y = enc.encode(String(b));
+  let diff = x.length ^ y.length;
+  const n = Math.max(x.length, y.length);
+  for (let i = 0; i < n; i++) diff |= (x[i] || 0) ^ (y[i] || 0);
+  return diff === 0;
+}
+
+function adminGate(request, env) {
+  const token = env.ADMIN_TOKEN || '';
+  if (token.length < 32) return json({ ok: false, error: 'not_found' }, 404);
+  const h = request.headers.get('Authorization') || '';
+  if (!h.startsWith('Bearer ') || !sameSecret(h.slice(7), token)) {
+    return json({ ok: false, error: 'unauthorized' }, 401);
+  }
+  return null;
+}
+
+async function readJson(obj) {
+  try {
+    return JSON.parse(await obj.text());
+  } catch (e) {
+    return null;
+  }
+}
+
+async function listAll(env, prefix) {
+  const out = [];
+  let cursor;
+  for (let i = 0; i < 10; i++) {
+    const r = await env.REQUESTS.list({ prefix, cursor, limit: 1000 });
+    out.push(...r.objects);
+    if (!r.truncated) break;
+    cursor = r.cursor;
+  }
+  return out;
+}
+
+async function handleAdmin(request, env, sub) {
+  const denied = adminGate(request, env);
+  if (denied) return denied;
+  const url = new URL(request.url);
+  const key = url.searchParams.get('key') || '';
+  const needKey = () => (REQ_KEY.test(key) ? null : json({ ok: false, error: 'bad_key' }, 400));
+  const base = key.slice('requests/'.length);
+
+  if (sub === 'pending' && request.method === 'GET') {
+    const reqs = await listAll(env, 'requests/');
+    const done = new Set((await listAll(env, 'verdicts/')).map(o => o.key.slice('verdicts/'.length)));
+    const pending = reqs
+      .filter(o => REQ_KEY.test(o.key) && !done.has(o.key.slice('requests/'.length)))
+      .sort((a, b) => (a.key < b.key ? -1 : 1))
+      .slice(0, PENDING_MAX);
+    const items = [];
+    for (const o of pending) {
+      const obj = await env.REQUESTS.get(o.key);
+      const record = obj ? await readJson(obj) : null;
+      if (record) items.push({ key: o.key, record });
+    }
+    return json({ ok: true, pending: items });
+  }
+
+  if (sub === 'request' && request.method === 'GET') {
+    const bad = needKey();
+    if (bad) return bad;
+    const obj = await env.REQUESTS.get(key);
+    if (!obj) return json({ ok: false, error: 'not_found' }, 404);
+    return json({ ok: true, key, record: await readJson(obj) });
+  }
+
+  if (sub === 'claim' && request.method === 'POST') {
+    const bad = needKey();
+    if (bad) return bad;
+    if (!(await env.REQUESTS.get(key))) return json({ ok: false, error: 'not_found' }, 404);
+    if (await env.REQUESTS.get('verdicts/' + base)) return json({ ok: true, claimed: false, reason: 'has_verdict' });
+    const cur = await env.REQUESTS.get('claims/' + base);
+    if (cur) {
+      const c = await readJson(cur);
+      const age = Date.now() - Date.parse((c && c.claimed_at) || 0);
+      if (age < CLAIM_STALE_MS) return json({ ok: true, claimed: false, reason: 'claimed' });
+    }
+    await env.REQUESTS.put('claims/' + base, JSON.stringify({ claimed_at: new Date().toISOString() }), {
+      httpMetadata: { contentType: 'application/json' },
+    });
+    return json({ ok: true, claimed: true });
+  }
+
+  if (sub === 'progress' && request.method === 'POST') {
+    const bad = needKey();
+    if (bad) return bad;
+    let body;
+    try {
+      body = await request.json();
+    } catch (e) {
+      return json({ ok: false, error: 'bad_json' }, 400);
+    }
+    const steps = Array.isArray(body && body.steps) ? body.steps : [];
+    const clean = steps
+      .filter(s => s && STEP_IDS.includes(s.id) && STEP_STATES.includes(s.state))
+      .map(s => ({ id: s.id, state: s.state }));
+    if (!clean.length) return json({ ok: false, error: 'bad_progress' }, 400);
+    await env.REQUESTS.put('progress/' + base,
+      JSON.stringify({ total: STEP_IDS.length, steps: clean, updated_at: new Date().toISOString() }),
+      { httpMetadata: { contentType: 'application/json' } });
+    return json({ ok: true });
+  }
+
+  if (sub === 'verdict' && request.method === 'POST') {
+    const bad = needKey();
+    if (bad) return bad;
+    let body;
+    try {
+      body = await request.json();
+    } catch (e) {
+      return json({ ok: false, error: 'bad_json' }, 400);
+    }
+    if (!body || !['accepted', 'rejected'].includes(body.status)) {
+      return json({ ok: false, error: 'bad_status' }, 400);
+    }
+    if (!(await env.REQUESTS.get(key))) return json({ ok: false, error: 'not_found' }, 404);
+    if (await env.REQUESTS.get('verdicts/' + base)) return json({ ok: false, error: 'exists' }, 409);
+    const text = v => String(v == null ? '' : v).slice(0, 500);
+    await env.REQUESTS.put('verdicts/' + base, JSON.stringify({
+      status: body.status,
+      reason: text(body.reason),
+      reason_ko: text(body.reason_ko),
+      reason_en: text(body.reason_en),
+      decided_at: new Date().toISOString(),
+    }), { httpMetadata: { contentType: 'application/json' } });
+    return json({ ok: true });
+  }
+
+  return json({ ok: false, error: 'not_found' }, 404);
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (url.pathname === '/api/request-event') return handleRequest(request, env);
+    if (url.pathname.startsWith('/api/admin/')) {
+      return handleAdmin(request, env, url.pathname.slice('/api/admin/'.length));
+    }
+    if (url.pathname === '/api/request-event') return handleRequest(request, env, ctx);
     if (url.pathname === '/api/approve-request') return handleApprove(request, env);
     if (url.pathname === '/api/request-status') return handleStatus(request, env);
     return env.ASSETS.fetch(request);
