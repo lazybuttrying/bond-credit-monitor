@@ -70,17 +70,53 @@
                 min-height: 18px; text-align: center; }
   .req-status.ok { color: #15803d; font-weight: 600; }
   .req-status.err { color: #b91c1c; font-weight: 600; }
-  .req-steps { list-style: none; margin: 10px auto 0; padding: 0; max-width: 360px;
-               font-size: 13px; color: #666; text-align: left; }
-  .req-steps li { padding: 2px 0 2px 22px; position: relative; }
-  .req-steps li::before { position: absolute; left: 0; content: '\25CB'; color: #bbb; }
-  .req-steps li.waiting { color: #999; }
-  .req-steps li.running { color: #111; font-weight: 600; }
-  .req-steps li.running::before { content: '\25CF'; color: #2563eb; }
+  /* Check steps: a numbered badge per step, colored by state, with a
+     connector that fills green as steps finish. Waiting is gray, running is
+     blue with a spinning ring, done is green with a pop, failed is red with a
+     shake. --d staggers steps that change in the same update. */
+  .req-steps { list-style: none; margin: 12px auto 0; padding: 0; max-width: 360px;
+               font-size: 13px; color: #6b7280; text-align: left; counter-reset: reqstep; }
+  .req-steps li { position: relative; display: flex; align-items: center; gap: 10px;
+                  padding: 6px 10px; border-radius: 8px; counter-increment: reqstep;
+                  line-height: 20px; color: #6b7280;
+                  transition: color .3s, background-color .3s; }
+  .req-steps li:not(:last-child)::after {
+    content: ''; position: absolute; left: 19px; width: 2px; z-index: 1;
+    top: calc(50% + 10px); bottom: -6px; border-radius: 1px;
+    background: #e2e8f0 linear-gradient(#16a34a, #16a34a) no-repeat top / 100% 0; }
+  .req-steps .dot { position: relative; flex: none; width: 20px; height: 20px;
+                    box-sizing: border-box; border: 2px solid #cbd5e1; border-radius: 50%;
+                    background: #f1f5f9; color: #64748b; font-size: 11px; font-weight: 700;
+                    line-height: 16px; text-align: center;
+                    transition: background-color .3s, border-color .3s, color .3s; }
+  .req-steps .dot::after { content: counter(reqstep); }
+  .req-steps li.running { color: #1d4ed8; font-weight: 600; background: #eff6ff;
+                          animation: req-glow 1.6s ease-in-out infinite; }
+  .req-steps li.running .dot { border-color: #2563eb; background: #dbeafe; color: #1d4ed8; }
+  .req-steps li.running .dot::before {
+    content: ''; position: absolute; top: -7px; left: -7px; right: -7px; bottom: -7px;
+    border: 2px solid transparent; border-top-color: #2563eb; border-radius: 50%;
+    animation: ana-spin .9s linear infinite; }
   .req-steps li.done { color: #15803d; }
-  .req-steps li.done::before { content: '\2713'; color: #15803d; }
-  .req-steps li.failed { color: #b91c1c; font-weight: 600; }
-  .req-steps li.failed::before { content: '\2717'; color: #b91c1c; }
+  .req-steps li.done .dot { border-color: #16a34a; background: #16a34a; color: #fff;
+    animation: req-pop .4s cubic-bezier(.34, 1.56, .64, 1) var(--d, 0ms) backwards; }
+  .req-steps li.done .dot::after { content: '\2713'; }
+  .req-steps li.done::after { animation: req-line .35s ease-out calc(var(--d, 0ms) + .25s) forwards; }
+  .req-steps li.failed { color: #b91c1c; font-weight: 600; background: #fef2f2; }
+  .req-steps li.failed .dot { border-color: #dc2626; background: #dc2626; color: #fff;
+    animation: req-shake .45s ease-in-out var(--d, 0ms) both; }
+  .req-steps li.failed .dot::after { content: '\2717'; }
+  @keyframes req-pop { from { transform: scale(.4); } to { transform: scale(1); } }
+  @keyframes req-line { to { background-size: 100% 100%; } }
+  @keyframes req-glow { 50% { background-color: #dbeafe; } }
+  @keyframes req-shake { 0%, 100% { transform: translateX(0); }
+                         20%, 60% { transform: translateX(-3px); }
+                         40%, 80% { transform: translateX(3px); } }
+  @media (prefers-reduced-motion: reduce) {
+    .req-steps li, .req-steps .dot, .req-steps .dot::before, .req-steps li::after {
+      animation: none !important; transition: none !important; }
+    .req-steps li.done::after { background-size: 100% 100%; }
+  }
   .ana-status { max-width: 560px; margin: 14px auto 0; display: flex;
                 align-items: center; justify-content: center; gap: 10px;
                 background: #eff6ff; border: 1px solid #93c5fd;
@@ -457,22 +493,42 @@ const REQ_STEPS = ['read', 'date', 'offshore', 'corp', 'build', 'dup'];
 // exactly one of them, so a rejection also tells which steps had passed.
 const REASON_STEP = {
   stage_http: 'read', stage_empty: 'read', stage_blocked: 'read', stage_network: 'read',
-  no_date: 'date', out_range: 'date', future_date: 'date',
+  no_date: 'date', out_range: 'date',
   offshore: 'offshore', not_corp: 'corp', duplicate: 'dup',
 };
 const STEP_STATES = ['waiting', 'running', 'done', 'failed'];
 // states: {step: 'waiting'|'running'|'done'|'failed'}. A step with no state is
 // shown neutral (the page does not know). null hides the list.
+// The list is updated in place: only a step whose state changed gets a new
+// class, so the 4 s polling does not replay the animation of finished steps.
+// Steps that change in the same update start 160 ms apart (--d).
 function showSteps(states) {
   const ol = document.getElementById('reqSteps');
-  ol.innerHTML = '';
-  if (!states) { ol.hidden = true; return; }
+  if (!states) { ol.hidden = true; ol.innerHTML = ''; return; }
+  if (ol.children.length !== REQ_STEPS.length) {
+    ol.innerHTML = '';
+    REQ_STEPS.forEach(() => {
+      const li = document.createElement('li');
+      const dot = document.createElement('span');
+      dot.className = 'dot';
+      const lbl = document.createElement('span');
+      lbl.className = 'lbl';
+      li.appendChild(dot);
+      li.appendChild(lbl);
+      ol.appendChild(li);
+    });
+  }
   ol.hidden = false;
+  let order = 0;
   REQ_STEPS.forEach((id, i) => {
-    const li = document.createElement('li');
-    li.className = STEP_STATES.indexOf(states[id]) >= 0 ? states[id] : '';
-    li.textContent = (i + 1) + '. ' + t('step_' + id);
-    ol.appendChild(li);
+    const li = ol.children[i];
+    li.lastChild.textContent = t('step_' + id);
+    const st = STEP_STATES.indexOf(states[id]) >= 0 ? states[id] : '';
+    if (li.dataset.state !== st) {
+      li.dataset.state = st;
+      li.className = st;
+      li.style.setProperty('--d', (order++ * 160) + 'ms');
+    }
   });
 }
 // Progress comes from outside the page, so only known steps and states pass.
@@ -950,7 +1006,7 @@ const ANA_STR = {
     no_date: "기사에서 날짜를 찾지 못해 분석할 수 없습니다.",
     offshore: "해외에서 발행한 채권이라 국내 체결 데이터에 흔적이 남지 않습니다. 이 모니터는 국내 회사채 체결만 다룹니다.",
     not_corp: "회사채 사건으로 읽히지 않습니다. 기사에서 국내 회사채 발행자를 찾지 못했고 회사채 관련 표현도 없었습니다. 이 페이지는 회사채 사건만 다룹니다.",
-    out_range: "데이터 범위 밖의 기사입니다. 체결 데이터는 2024년 4월부터 있어 그 이전 기사는 읽을 수 없습니다.",
+    out_range: "데이터 범위 밖의 기사입니다. 기사 작성일이 체결 데이터 범위({start} ~ {end})에 없어 분석할 수 없습니다.",
     note: "자동 분석 카드입니다. 기사를 읽어 날짜와 발행자를 추정했고, 판정은 사람이 쓴 문장이 아니라 전후 20일 중앙값 수치로 자동 생성했습니다.",
     group_only: "기사에서 특정 발행자를 찾지 못해 시장 전체로 읽었습니다.",
     narrowed: "좁아졌습니다", widened: "넓어졌습니다", flat: "거의 그대로였습니다",
@@ -979,7 +1035,7 @@ const ANA_STR = {
     no_date: "No date could be found in the article, so it cannot be analyzed.",
     offshore: "This bond was issued offshore, so it leaves no trace in domestic trade data. This monitor covers domestic corporate bond trades only.",
     not_corp: "This does not read as a corporate bond event. No domestic corporate bond issuer was found in the article, and there was no corporate bond wording either. This page covers corporate bond events only.",
-    out_range: "This article is outside the data range. Trade data starts in April 2024, so earlier articles cannot be read.",
+    out_range: "This article is outside the data range. Its publication date is not within the trade data range ({start} to {end}), so it cannot be analyzed.",
     note: "This is an automatic analysis card. The date and issuer were extracted from the article, and the verdict is generated from 20-day median figures, not hand-written.",
     group_only: "No specific issuer was found in the article, so this is read at the whole-market level.",
     narrowed: "narrowed", widened: "widened", flat: "barely moved",
@@ -1161,7 +1217,11 @@ function buildAnalyzed(parsed, url, outlet) {
   const d = parsed.dateStr;
   const head = parsed.title + '\n' + parsed.body.slice(0, 2000);
   if (!d) return { rejected: 'no_date', reasonKo: ANA_STR.ko.no_date, reasonEn: ANA_STR.en.no_date };
-  if (d < dates[0]) return { rejected: 'out_range', reasonKo: ANA_STR.ko.out_range, reasonEn: ANA_STR.en.out_range };
+  // Supported period is judged on the article's own date against the trade data span, not today's date.
+  if (d < dates[0] || d > dates[dates.length - 1]) {
+    const rng = s => s.replace('{start}', anaFmt(dates[0])).replace('{end}', anaFmt(dates[dates.length - 1]));
+    return { rejected: 'out_range', reasonKo: rng(ANA_STR.ko.out_range), reasonEn: rng(ANA_STR.en.out_range) };
+  }
   if (/(달러채|해외\s*공모채|외화채|달러\s*표시|글로벌\s*공모채)/.test(head)) {
     return { rejected: 'offshore', reasonKo: ANA_STR.ko.offshore, reasonEn: ANA_STR.en.offshore };
   }
