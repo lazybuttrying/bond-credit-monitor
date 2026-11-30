@@ -5,9 +5,14 @@ workflow (check-requests.yml) runs.
 
 For each pending request it claims the request, runs the six-step check
 (register_event.py in --dry-run mode, the same code the registration workflow
-uses), pushes the live step progress, and writes the verdict. For an accepted
-request it can email the owner, with the approval link, before the verdict is
-written, so a failed email leaves the request pending and it is retried.
+uses), pushes the live step progress, and writes the verdict. With --send-mail
+it then sends the owner ONE email for the whole run: the accepted requests with
+their approval links, and the rejected ones with the reason. One email per run
+keeps a flood of junk requests from flooding the mailbox. A rejected request's
+verdict is written at once, so the page shows it quickly. An accepted request's
+verdict is written only after the email went out, so a failed email leaves it
+pending and it is retried. At most --max requests are handled per run (default
+10); the rest wait for the next run.
 
 Environment:
   REQUEST_API_TOKEN  required for anything but --dry-run. Bearer token for the
@@ -55,6 +60,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_BASE = "https://sdykim.me/bond-credit-monitor/api"
 KST = timezone(timedelta(hours=9))
 EMAIL_SUBJECT = "[회사채 모니터] 새 사건 등록 요청 1건"
+MAX_PER_RUN = 10
 
 
 class ApiError(Exception):
@@ -121,10 +127,8 @@ def approval_line(api, key, record):
     return api.approve_url(key, token)
 
 
-def owner_email(api, key, record, result):
-    lines = [
-        "새 사건 등록 요청 1건이 접수되었습니다. 자동 검사를 통과했습니다.",
-        "",
+def accepted_lines(api, key, record, result):
+    return [
         f"- 접수 시각(KST): {kst(record.get('received_at'))}",
         f"- 기사 링크: {clean(record.get('article_url'), 500)}",
         f"- 검사 결과: {clean(result.get('title'), 120)}"
@@ -133,10 +137,46 @@ def owner_email(api, key, record, result):
         f"- 요청자 이메일: {clean(record.get('requester_email'), 200)}",
         f"- 메모: {clean(record.get('note'), 200) or '(없음)'}",
         f"- 승인하기: {approval_line(api, key, record)}",
-        "",
-        "승인 링크를 누르면 사건 등록이 바로 진행됩니다.",
     ]
+
+
+def rejected_lines(record, reason_ko):
+    return [
+        f"- 접수 시각(KST): {kst(record.get('received_at'))}",
+        f"- 기사 링크: {clean(record.get('article_url'), 500)}",
+        f"- 거절 사유: {clean(reason_ko, 200) or '(사유 없음)'}",
+        f"- 요청자 이메일: {clean(record.get('requester_email'), 200)}",
+        f"- 메모: {clean(record.get('note'), 200) or '(없음)'}",
+    ]
+
+
+def owner_email(api, key, record, result):
+    """The email for a single accepted request."""
+    lines = ["새 사건 등록 요청 1건이 접수되었습니다. 자동 검사를 통과했습니다.", ""]
+    lines += accepted_lines(api, key, record, result)
+    lines += ["", "승인 링크를 누르면 사건 등록이 바로 진행됩니다."]
     return {"subject": EMAIL_SUBJECT, "body": "\n".join(lines)}
+
+
+def build_mail(api, accepted, rejected):
+    """One email for a run. accepted: [{key, record, result}], rejected:
+    [{key, record, reason_ko}]. A single accepted request and nothing else
+    gets the plain single-request email."""
+    if len(accepted) == 1 and not rejected:
+        a = accepted[0]
+        return owner_email(api, a["key"], a["record"], a["result"])
+    n = len(accepted) + len(rejected)
+    lines = [f"새 사건 등록 요청 {n}건을 검사했습니다. 통과 {len(accepted)}건, 거절 {len(rejected)}건.", ""]
+    if accepted:
+        lines += [f"[통과 {len(accepted)}건: 승인 링크를 누르면 등록이 진행됩니다]", ""]
+        for i, a in enumerate(accepted, 1):
+            lines += [f"{i}."] + accepted_lines(api, a["key"], a["record"], a["result"]) + [""]
+    if rejected:
+        lines += [f"[거절 {len(rejected)}건: 승인할 필요가 없습니다]", ""]
+        for i, r in enumerate(rejected, 1):
+            lines += [f"{i}."] + rejected_lines(r["record"], r["reason_ko"]) + [""]
+    subject = f"[회사채 모니터] 사건 등록 요청 {n}건 (통과 {len(accepted)}, 거절 {len(rejected)})"
+    return {"subject": subject, "body": "\n".join(lines).rstrip()}
 
 
 def smtp_settings():
@@ -227,21 +267,38 @@ def verdict_from(code, result):
     return None
 
 
-def process_one(api, item, args):
+def write_verdict(api, key, verdict, summary):
+    """Write a verdict. Returns True when it was written."""
+    try:
+        api.verdict(key, verdict)
+        return True
+    except ApiError as e:
+        if e.status == 409:
+            summary.update(outcome="skipped", reason="already_decided")
+        else:
+            summary.update(outcome="error", reason=str(e))
+        return False
+
+
+def evaluate(api, item, args):
+    """Claim and check one request. Returns (summary, detail); detail is None
+    unless the check ran to a verdict. A rejected request's verdict is written
+    here. An accepted request's verdict is written here only when no email is
+    to be sent first."""
     key, record = item["key"], item["record"]
     summary = {"key": key}
     url = str(record.get("article_url") or "")
     if not re.match(r"^https?://\S+$", url):
         summary.update(outcome="skipped", reason="bad_url")
-        return summary
+        return summary, None
     if not args.dry_run:
         try:
             if not api.claim(key).get("claimed"):
                 summary.update(outcome="skipped", reason="not_claimed")
-                return summary
+                return summary, None
         except ApiError as e:
             summary.update(outcome="error", reason=str(e))
-            return summary
+            return summary, None
 
     def on_progress(steps):
         if not args.dry_run:
@@ -254,31 +311,43 @@ def process_one(api, item, args):
     verdict = verdict_from(code, result)
     if verdict is None:
         summary.update(outcome="error", reason=f"check could not run (exit {code})")
-        return summary
-    if verdict["status"] == "accepted" and args.send_mail and not args.dry_run:
-        mail = owner_email(api, key, record, result)
-        try:
-            send_mail(args.smtp, mail["subject"], mail["body"])
-            summary["mailed"] = True
-        except Exception as e:  # the class name only: details could carry the SMTP login
-            summary.update(outcome="error", mailed=False,
-                           reason=f"mail failed ({type(e).__name__})")
-            return summary
-    if not args.dry_run:
-        try:
-            api.verdict(key, verdict)
-        except ApiError as e:
-            if e.status == 409:
-                summary.update(outcome="skipped", reason="already_decided")
-                return summary
-            summary.update(outcome="error", reason=str(e))
-            return summary
+        return summary, None
+    detail = {"key": key, "record": record, "result": result or {}, "verdict": verdict}
+    write_now = not args.dry_run and (verdict["status"] == "rejected" or not args.send_mail)
+    if write_now and not write_verdict(api, key, verdict, summary):
+        return summary, None
     summary.update(outcome=verdict["status"], dry_run=args.dry_run)
     if verdict["status"] == "rejected":
         summary["reason"] = verdict["reason"]
-    elif args.with_email:
-        summary["email"] = owner_email(api, key, record, result)
-    return summary
+    return summary, detail
+
+
+def send_run_mail(api, args, pairs):
+    """Send the one email for this run and then write the accepted verdicts.
+    pairs: [(summary, detail)] for requests whose check ran. Returns True when
+    nothing went wrong."""
+    accepted = [(s, d) for s, d in pairs if d["verdict"]["status"] == "accepted"]
+    rejected = [(s, d) for s, d in pairs if d["verdict"]["status"] == "rejected"]
+    if not accepted and not rejected:
+        return True
+    mail = build_mail(
+        api,
+        [{"key": d["key"], "record": d["record"], "result": d["result"]} for _, d in accepted],
+        [{"key": d["key"], "record": d["record"], "reason_ko": d["verdict"].get("reason_ko")} for _, d in rejected])
+    try:
+        send_mail(args.smtp, mail["subject"], mail["body"])
+    except Exception as e:  # the class name only: details could carry the SMTP login
+        for s, _ in accepted:
+            s.update(outcome="error", mailed=False, reason=f"mail failed ({type(e).__name__})")
+        for s, _ in rejected:
+            s["mailed"] = False
+        return False
+    for s, d in accepted:
+        s["mailed"] = True
+        write_verdict(api, d["key"], d["verdict"], s)
+    for s, _ in rejected:
+        s["mailed"] = True
+    return True
 
 
 def public_view(summary):
@@ -298,11 +367,14 @@ def main(argv=None):
     ap.add_argument("--dry-run", action="store_true",
                     help="run the checks but write no claim, progress or verdict")
     ap.add_argument("--send-mail", action="store_true",
-                    help="email the owner for each accepted request (needs SMTP_HOST and MAIL_TO); implies --redact")
+                    help="email the owner once per run about the accepted and rejected requests "
+                         "(needs SMTP_HOST and MAIL_TO); implies --redact")
+    ap.add_argument("--max", type=int, default=MAX_PER_RUN, metavar="N",
+                    help=f"handle at most N requests per run (default {MAX_PER_RUN})")
     ap.add_argument("--redact", action="store_true",
                     help="print only a short id, the outcome and a reason code (for public logs)")
     ap.add_argument("--with-email", action="store_true",
-                    help="print the owner email text for each accepted request (not with --redact)")
+                    help="print the email this run would send, as a last JSON line (not with --redact)")
     ap.add_argument("--script", default=os.path.join(HERE, "register_event.py"))
     ap.add_argument("--registry", default=os.path.join(HERE, "registered_events.json"))
     args = ap.parse_args(argv)
@@ -328,11 +400,25 @@ def main(argv=None):
     except ApiError as e:
         print(f"cannot read requests: {e}", file=sys.stderr)
         return 2
-    failed = False
-    for item in items:
-        summary = process_one(api, item, args)
-        failed = failed or summary["outcome"] == "error"
+    summaries, pairs = [], []
+    for item in items[:max(args.max, 0)]:
+        summary, detail = evaluate(api, item, args)
+        summaries.append(summary)
+        if detail:
+            pairs.append((summary, detail))
+    mail_ok = True
+    if args.send_mail and not args.dry_run:
+        mail_ok = send_run_mail(api, args, pairs)
+    failed = not mail_ok or any(s["outcome"] == "error" for s in summaries)
+    for summary in summaries:
         print(json.dumps(public_view(summary) if redact else summary, ensure_ascii=False), flush=True)
+    if args.with_email and pairs:
+        print(json.dumps({"mail": build_mail(
+            api,
+            [{"key": d["key"], "record": d["record"], "result": d["result"]}
+             for _, d in pairs if d["verdict"]["status"] == "accepted"],
+            [{"key": d["key"], "record": d["record"], "reason_ko": d["verdict"].get("reason_ko")}
+             for _, d in pairs if d["verdict"]["status"] == "rejected"])}, ensure_ascii=False), flush=True)
     if not items:
         print(json.dumps({"outcome": "none_pending"}), flush=True)
     return 1 if failed else 0

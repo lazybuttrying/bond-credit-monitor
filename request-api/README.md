@@ -7,7 +7,8 @@ page form --POST /api/request-event--> worker --stores--> R2 requests/<id>.json
                                           |
                                           +--starts--> GitHub Actions "Check event requests"
                                                          python3 process_request.py --all --send-mail
-                                                           claim -> six-step check -> progress -> email the owner -> verdict
+                                                           claim -> six-step check -> progress -> verdict
+                                                           one email for the run: accepted (approval link) and rejected (reason)
 page polls GET /api/request-status?key=... and shows the step list, then the verdict
 owner opens the emailed link, presses the button  --POST /api/approve-request--> R2 approvals/<id>
 ```
@@ -21,7 +22,7 @@ owner opens the emailed link, presses the button  --POST /api/approve-request-->
 | `requests/` | public form | the stored request: link, requester email, note, and a random `approve_token` |
 | `claims/` | checker | a request being checked; a claim older than 15 minutes can be taken over |
 | `progress/` | checker | current step of the six-step check, shown live on the page |
-| `verdicts/` | checker | `accepted` or `rejected` with reason codes; written once |
+| `verdicts/` | checker | `accepted` or `rejected` with reason codes; written once. A rejected request's verdict is written at once; an accepted request's only after the email went out |
 | `approvals/` | approve page | the owner's approval of a request |
 | `meta/` | worker | the per-hour counter that caps workflow starts |
 
@@ -83,6 +84,25 @@ request.
 4. Set `REQUEST_CHECKER_ENABLED` to `true`.
 5. Submit a test request on the page. Watch the step list, the email, and the verdict.
 
+## Email
+
+With `--send-mail` the owner gets one email per run, to `MAIL_TO`:
+
+- one accepted request and nothing else: the single-request email with the article, the check
+  result, the requester's email, the note and the approval link;
+- anything else: one digest with a section for the accepted requests (each with its approval
+  link) and one for the rejected ones (article, reason, requester, note; no link, since there is
+  nothing to approve). The subject carries the counts.
+
+One email per run, and at most 10 requests handled per run (`--max`), so a flood of junk
+requests cannot flood the mailbox. The rest wait for the next run, which the worker starts for
+each new request and the hourly schedule backs up.
+
+If the email fails, the accepted requests stay pending (their verdicts are not written) and are
+retried on a later run, and the run is marked failed, so GitHub's own failed-workflow email
+reaches the owner. The rejected requests were already decided and are not retried. Errors in the
+check itself (the page could not be read at all) also fail the run.
+
 ## Public logs
 
 The repository is public, so its Actions logs are too. The request key and the approval
@@ -99,12 +119,11 @@ activity. The worker's start call does not depend on the schedule.
 - Registering an approved event. Approval writes `approvals/<id>` only. Turning an approval
   into a registered event on `main` is not built here.
 - Cleaning up old objects in the bucket.
-- Rejected requests send no email; the page shows the reason.
 - No spam protection beyond the start cap and the claim. A CAPTCHA on the form would be the next step.
 
 ## Tests
 
 ```bash
 node --test request-api/worker.test.mjs      # the worker, with an in-memory bucket
-python3 test_process_request.py              # the checker's functions
+python3 test_process_request.py              # the checker: email text, SMTP, and whole runs
 ```
