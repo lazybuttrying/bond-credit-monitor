@@ -5,8 +5,21 @@
 // REQUESTS, prefix requests/). A scheduled check picks new objects
 // up and reports them to the owner. The approve endpoint records an
 // owner approval (prefix approvals/) for a stored request; the same
-// scheduled check then registers the approved event. No third-party
-// service is used.
+// scheduled check then registers the approved event.
+//
+// Checker access. The checker is a GitHub Actions workflow (check-requests.yml)
+// and no AI is involved. It never touches R2 directly. It uses the
+// /api/admin/* endpoints below, which need the ADMIN_TOKEN secret as a bearer
+// token and stay off (404) until that secret is set. When a request arrives and
+// GH_DISPATCH_TOKEN is set, the worker starts that workflow once, so the check
+// begins at once; at most FIRE_MAX_PER_HOUR starts per hour (default 10). A
+// request that was not started for is still picked up by the next run, because
+// the checker lists every pending request, and an hourly schedule backs it up.
+//
+// Approval. Each request gets a random approve_token that is kept in the stored
+// record and never returned to the submitter. The owner's approval link carries
+// it, because the submitter knows the request key.
+
 function json(obj, status) {
   return new Response(JSON.stringify(obj), {
     status: status || 200,
@@ -14,7 +27,7 @@ function json(obj, status) {
   });
 }
 
-async function handleRequest(request, env) {
+async function handleRequest(request, env, ctx) {
   if (request.method !== 'POST') return json({ ok: false, error: 'method' }, 405);
   let body;
   try {
@@ -40,6 +53,7 @@ async function handleRequest(request, env) {
     article_url: link,
     requester_email: email,
     note: note,
+    approve_token: crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, ''),
   };
   try {
     await env.REQUESTS.put(key, JSON.stringify(record, null, 2), {
@@ -48,7 +62,46 @@ async function handleRequest(request, env) {
   } catch (e) {
     return json({ ok: false, error: 'store_failed' }, 502);
   }
+  if (ctx && ctx.waitUntil) ctx.waitUntil(fireChecker(env, key));
   return json({ ok: true, key });
+}
+
+const NAME_OK = /^[A-Za-z0-9._-]+$/;
+
+// Start the checker workflow. No retry: a duplicate start is harmless (the
+// workflow runs one at a time and claims each request), and a missed start is
+// covered by the hourly schedule. Failure never fails the request.
+async function fireChecker(env, key) {
+  try {
+    if (!env.GH_DISPATCH_TOKEN) return;
+    const repo = String(env.GH_REPO || 'lazybuttrying/bond-credit-monitor');
+    const workflow = String(env.GH_WORKFLOW || 'check-requests.yml');
+    const parts = repo.split('/');
+    if (parts.length !== 2 || !NAME_OK.test(parts[0]) || !NAME_OK.test(parts[1])) return;
+    if (!/^[A-Za-z0-9._-]+\.ya?ml$/.test(workflow)) return;
+    const max = Number(env.FIRE_MAX_PER_HOUR) || 10;
+    const capKey = 'meta/fires-' + new Date().toISOString().slice(0, 13) + '.json';
+    let used = 0;
+    const cur = await env.REQUESTS.get(capKey);
+    if (cur) used = Number(JSON.parse(await cur.text()).count) || 0;
+    if (used >= max) return;
+    await env.REQUESTS.put(capKey, JSON.stringify({ count: used + 1 }), {
+      httpMetadata: { contentType: 'application/json' },
+    });
+    await fetch('https://api.github.com/repos/' + repo + '/actions/workflows/' + workflow + '/dispatches', {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer ' + env.GH_DISPATCH_TOKEN,
+        'Accept': 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'bond-credit-monitor-worker',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ ref: 'main' }),
+    });
+  } catch (e) {
+    // swallowed on purpose, see above
+  }
 }
 
 async function handleStatus(request, env) {
@@ -105,11 +158,12 @@ function esc(s) {
 }
 
 async function handleApprove(request, env) {
-  if (request.method !== 'GET') {
+  if (request.method !== 'GET' && request.method !== 'POST') {
     return page('잘못된 요청', '<p>이 링크는 브라우저로 여는 승인 링크입니다.</p>', 405);
   }
   const url = new URL(request.url);
   const key = url.searchParams.get('key') || '';
+  const token = url.searchParams.get('t') || '';
   if (!/^requests\/[A-Za-z0-9][A-Za-z0-9._-]*\.json$/.test(key)) {
     return page('잘못된 승인 링크', '<p>승인 링크 형식이 올바르지 않습니다.</p>', 400);
   }
@@ -128,6 +182,19 @@ async function handleApprove(request, env) {
   } catch (e) {
     return page('요청을 읽을 수 없음', '<p>저장된 요청 내용을 읽지 못했습니다.</p>', 500);
   }
+  // The submitter knows the request key, so the key alone must not approve.
+  const expected = String(record.approve_token || '');
+  if (expected.length < 32 || !sameSecret(token, expected)) {
+    return page('승인할 수 없는 링크', '<p>승인 링크가 올바르지 않거나 오래된 링크입니다.</p>', 403);
+  }
+  if (request.method === 'GET') {
+    // Opening the link only shows a button. Link previews and scanners open
+    // links, so a GET never approves.
+    return page('이 요청을 승인할까요?',
+      '<p>기사 링크: <a href="' + esc(record.article_url || '') + '">'
+      + esc(record.article_url || '') + '</a></p>'
+      + '<form method="post"><button type="submit" style="font-size:16px;padding:8px 18px">승인</button></form>');
+  }
   try {
     await env.REQUESTS.put('approvals/' + base, JSON.stringify({
       approved_at: new Date().toISOString(),
@@ -141,14 +208,161 @@ async function handleApprove(request, env) {
   return page('승인되었습니다',
     '<p>이 사건의 등록이 진행됩니다.</p>'
     + '<p>기사 링크: <a href="' + esc(record.article_url || '') + '">'
-    + esc(record.article_url || '') + '</a></p>'
-    + '<p>등록이 끝나면 채팅으로 알려드립니다.</p>');
+    + esc(record.article_url || '') + '</a></p>');
+}
+
+// ---- checker (admin) API -------------------------------------------------
+
+const REQ_KEY = /^requests\/[A-Za-z0-9][A-Za-z0-9._-]*\.json$/;
+const STEP_IDS = ['read', 'date', 'offshore', 'corp', 'build', 'dup'];
+const STEP_STATES = ['waiting', 'running', 'done', 'failed'];
+const CLAIM_STALE_MS = 15 * 60 * 1000;
+const PENDING_MAX = 25;
+
+function sameSecret(a, b) {
+  // Constant-time comparison; the lengths are compared over the longer one.
+  const enc = new TextEncoder();
+  const x = enc.encode(String(a)), y = enc.encode(String(b));
+  let diff = x.length ^ y.length;
+  const n = Math.max(x.length, y.length);
+  for (let i = 0; i < n; i++) diff |= (x[i] || 0) ^ (y[i] || 0);
+  return diff === 0;
+}
+
+function adminGate(request, env) {
+  const token = env.ADMIN_TOKEN || '';
+  if (token.length < 32) return json({ ok: false, error: 'not_found' }, 404);
+  const h = request.headers.get('Authorization') || '';
+  if (!h.startsWith('Bearer ') || !sameSecret(h.slice(7), token)) {
+    return json({ ok: false, error: 'unauthorized' }, 401);
+  }
+  return null;
+}
+
+async function readJson(obj) {
+  try {
+    return JSON.parse(await obj.text());
+  } catch (e) {
+    return null;
+  }
+}
+
+async function listAll(env, prefix) {
+  const out = [];
+  let cursor;
+  for (let i = 0; i < 10; i++) {
+    const r = await env.REQUESTS.list({ prefix, cursor, limit: 1000 });
+    out.push(...r.objects);
+    if (!r.truncated) break;
+    cursor = r.cursor;
+  }
+  return out;
+}
+
+async function handleAdmin(request, env, sub) {
+  const denied = adminGate(request, env);
+  if (denied) return denied;
+  const url = new URL(request.url);
+  const key = url.searchParams.get('key') || '';
+  const needKey = () => (REQ_KEY.test(key) ? null : json({ ok: false, error: 'bad_key' }, 400));
+  const base = key.slice('requests/'.length);
+
+  if (sub === 'pending' && request.method === 'GET') {
+    const reqs = await listAll(env, 'requests/');
+    const done = new Set((await listAll(env, 'verdicts/')).map(o => o.key.slice('verdicts/'.length)));
+    const pending = reqs
+      .filter(o => REQ_KEY.test(o.key) && !done.has(o.key.slice('requests/'.length)))
+      .sort((a, b) => (a.key < b.key ? -1 : 1))
+      .slice(0, PENDING_MAX);
+    const items = [];
+    for (const o of pending) {
+      const obj = await env.REQUESTS.get(o.key);
+      const record = obj ? await readJson(obj) : null;
+      if (record) items.push({ key: o.key, record });
+    }
+    return json({ ok: true, pending: items });
+  }
+
+  if (sub === 'request' && request.method === 'GET') {
+    const bad = needKey();
+    if (bad) return bad;
+    const obj = await env.REQUESTS.get(key);
+    if (!obj) return json({ ok: false, error: 'not_found' }, 404);
+    return json({ ok: true, key, record: await readJson(obj) });
+  }
+
+  if (sub === 'claim' && request.method === 'POST') {
+    const bad = needKey();
+    if (bad) return bad;
+    if (!(await env.REQUESTS.get(key))) return json({ ok: false, error: 'not_found' }, 404);
+    if (await env.REQUESTS.get('verdicts/' + base)) return json({ ok: true, claimed: false, reason: 'has_verdict' });
+    const cur = await env.REQUESTS.get('claims/' + base);
+    if (cur) {
+      const c = await readJson(cur);
+      const age = Date.now() - Date.parse((c && c.claimed_at) || 0);
+      if (age < CLAIM_STALE_MS) return json({ ok: true, claimed: false, reason: 'claimed' });
+    }
+    await env.REQUESTS.put('claims/' + base, JSON.stringify({ claimed_at: new Date().toISOString() }), {
+      httpMetadata: { contentType: 'application/json' },
+    });
+    return json({ ok: true, claimed: true });
+  }
+
+  if (sub === 'progress' && request.method === 'POST') {
+    const bad = needKey();
+    if (bad) return bad;
+    let body;
+    try {
+      body = await request.json();
+    } catch (e) {
+      return json({ ok: false, error: 'bad_json' }, 400);
+    }
+    const steps = Array.isArray(body && body.steps) ? body.steps : [];
+    const clean = steps
+      .filter(s => s && STEP_IDS.includes(s.id) && STEP_STATES.includes(s.state))
+      .map(s => ({ id: s.id, state: s.state }));
+    if (!clean.length) return json({ ok: false, error: 'bad_progress' }, 400);
+    await env.REQUESTS.put('progress/' + base,
+      JSON.stringify({ total: STEP_IDS.length, steps: clean, updated_at: new Date().toISOString() }),
+      { httpMetadata: { contentType: 'application/json' } });
+    return json({ ok: true });
+  }
+
+  if (sub === 'verdict' && request.method === 'POST') {
+    const bad = needKey();
+    if (bad) return bad;
+    let body;
+    try {
+      body = await request.json();
+    } catch (e) {
+      return json({ ok: false, error: 'bad_json' }, 400);
+    }
+    if (!body || !['accepted', 'rejected'].includes(body.status)) {
+      return json({ ok: false, error: 'bad_status' }, 400);
+    }
+    if (!(await env.REQUESTS.get(key))) return json({ ok: false, error: 'not_found' }, 404);
+    if (await env.REQUESTS.get('verdicts/' + base)) return json({ ok: false, error: 'exists' }, 409);
+    const text = v => String(v == null ? '' : v).slice(0, 500);
+    await env.REQUESTS.put('verdicts/' + base, JSON.stringify({
+      status: body.status,
+      reason: text(body.reason),
+      reason_ko: text(body.reason_ko),
+      reason_en: text(body.reason_en),
+      decided_at: new Date().toISOString(),
+    }), { httpMetadata: { contentType: 'application/json' } });
+    return json({ ok: true });
+  }
+
+  return json({ ok: false, error: 'not_found' }, 404);
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (url.pathname === '/api/request-event') return handleRequest(request, env);
+    if (url.pathname.startsWith('/api/admin/')) {
+      return handleAdmin(request, env, url.pathname.slice('/api/admin/'.length));
+    }
+    if (url.pathname === '/api/request-event') return handleRequest(request, env, ctx);
     if (url.pathname === '/api/approve-request') return handleApprove(request, env);
     if (url.pathname === '/api/request-status') return handleStatus(request, env);
     return env.ASSETS.fetch(request);

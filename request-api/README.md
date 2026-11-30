@@ -1,0 +1,129 @@
+# Event request worker and checker
+
+How a request submitted on the events page is checked. No AI is involved anywhere in it.
+
+```text
+page form --POST /api/request-event--> worker --stores--> R2 requests/<id>.json
+                                          |
+                                          +--starts--> GitHub Actions "Check event requests"
+                                                         python3 process_request.py --all --send-mail
+                                                           claim -> six-step check -> progress -> verdict
+                                                           one email for the run: accepted (approval link) and rejected (reason)
+page polls GET /api/request-status?key=... and shows the step list, then the verdict
+owner opens the emailed link, presses the button  --POST /api/approve-request--> R2 approvals/<id>
+```
+
+`process_request.py` is a plain script. It runs anywhere that has `REQUEST_API_TOKEN`.
+
+## R2 layout (bucket binding `REQUESTS`)
+
+| Prefix | Written by | Meaning |
+|---|---|---|
+| `requests/` | public form | the stored request: link, requester email, note, and a random `approve_token` |
+| `claims/` | checker | a request being checked; a claim older than 15 minutes can be taken over |
+| `progress/` | checker | current step of the six-step check, shown live on the page |
+| `verdicts/` | checker | `accepted` or `rejected` with reason codes; written once. A rejected request's verdict is written at once; an accepted request's only after the email went out |
+| `approvals/` | approve page | the owner's approval of a request |
+| `meta/` | worker | the per-hour counter that caps workflow starts |
+
+## Admin endpoints
+
+Bearer token = the `ADMIN_TOKEN` secret. They return 404 until `ADMIN_TOKEN` is set
+to at least 32 characters, and 401 for a wrong or missing token.
+
+| Endpoint | Does |
+|---|---|
+| `GET /api/admin/pending` | up to 25 requests with no verdict, with their records |
+| `GET /api/admin/request?key=` | one request record |
+| `POST /api/admin/claim?key=` | `{claimed: true/false}`; false if claimed in the last 15 minutes or already decided |
+| `POST /api/admin/progress?key=` | `{steps: [{id, state}]}`; only known step ids and states are kept |
+| `POST /api/admin/verdict?key=` | `{status: accepted/rejected, reason, reason_ko, reason_en}`; 409 if a verdict exists |
+
+The paths are relative to wherever the worker is mounted. The approve link in use is
+`https://sdykim.me/bond-credit-monitor/api/approve-request`, so the checker's default
+base is `https://sdykim.me/bond-credit-monitor/api` (`REQUEST_API_BASE` overrides it).
+
+## Approval
+
+The submitter is given the request key (to poll the status), so the key alone must not
+approve. Each request has a random `approve_token` that is stored with it and never
+returned to the submitter or by the public status endpoint. The emailed link is
+`/api/approve-request?key=...&t=<approve_token>`. Opening it only shows a button, because
+mail scanners and link previews open links; pressing the button (a POST) approves. A request
+stored before this change has no token and cannot be approved.
+
+## Worker secrets (Cloudflare Pages project, Settings, Variables and Secrets)
+
+| Name | Needed for |
+|---|---|
+| `ADMIN_TOKEN` | the admin endpoints. Make one, for example `openssl rand -hex 32` |
+| `GH_DISPATCH_TOKEN` | starting the checker workflow at once. A fine-grained GitHub token limited to this one repository with the "Actions: Read and write" permission (check the permission name in GitHub's token form) |
+| `GH_REPO`, `GH_WORKFLOW` | optional, default `lazybuttrying/bond-credit-monitor` and `check-requests.yml` |
+| `FIRE_MAX_PER_HOUR` | optional cap on workflow starts per hour, default 10 |
+
+Without `GH_DISPATCH_TOKEN` nothing is started and requests wait for the hourly run. A
+request that was not started for is still picked up, because the checker lists every pending
+request.
+
+## GitHub repository settings (Settings, Secrets and variables, Actions)
+
+| Kind | Name | Value |
+|---|---|---|
+| secret | `REQUEST_API_TOKEN` | the same value as the worker's `ADMIN_TOKEN` |
+| secret | `SMTP_HOST`, `MAIL_TO` | for example `smtp.gmail.com` and the owner's address |
+| secret | `SMTP_USER`, `SMTP_PASSWORD` | the mail login. For Gmail use an app password, not the account password |
+| variable | `SMTP_PORT` | optional, default 465 (implicit TLS). Any other port uses STARTTLS |
+| variable | `MAIL_FROM`, `REQUEST_API_BASE` | optional |
+| variable | `REQUEST_CHECKER_ENABLED` | set to `true` last. Until then the workflow does nothing |
+
+## Setup, in order
+
+1. Merge, then deploy the worker: `python3 pages_deploy.py --from-repo` (see the main README).
+2. Set `ADMIN_TOKEN` in Cloudflare, and the same value as `REQUEST_API_TOKEN` in GitHub.
+3. Add the mail secrets in GitHub. Create the fine-grained token and set `GH_DISPATCH_TOKEN` in Cloudflare.
+4. Set `REQUEST_CHECKER_ENABLED` to `true`.
+5. Submit a test request on the page. Watch the step list, the email, and the verdict.
+
+## Email
+
+With `--send-mail` the owner gets one email per run, to `MAIL_TO`:
+
+- one accepted request and nothing else: the single-request email with the article, the check
+  result, the requester's email, the note and the approval link;
+- anything else: one digest with a section for the accepted requests (each with its approval
+  link) and one for the rejected ones (article, reason, requester, note; no link, since there is
+  nothing to approve). The subject carries the counts.
+
+One email per run, and at most 10 requests handled per run (`--max`), so a flood of junk
+requests cannot flood the mailbox. The rest wait for the next run, which the worker starts for
+each new request and the hourly schedule backs up.
+
+If the email fails, the accepted requests stay pending (their verdicts are not written) and are
+retried on a later run, and the run is marked failed, so GitHub's own failed-workflow email
+reaches the owner. The rejected requests were already decided and are not retried. Errors in the
+check itself (the page could not be read at all) also fail the run.
+
+## Public logs
+
+The repository is public, so its Actions logs are too. The request key and the approval
+link are credentials. With `--send-mail`, `process_request.py` prints only a short id (a hash
+of the key), the outcome and a reason code. It never prints the key, the approval link, the
+requester's email or the note. SMTP errors are reported by exception class only. The email,
+which does carry the note, the article title and the link, goes to `MAIL_TO` and nowhere else.
+
+Scheduled workflows on a public repository are switched off after 60 days without repository
+activity. The worker's start call does not depend on the schedule.
+
+## Not covered
+
+- Registering an approved event. Approval writes `approvals/<id>` only. Turning an approval
+  into a registered event on `main` is not built here.
+- Cleaning up old objects in the bucket.
+- No spam protection beyond the start cap and the claim. A CAPTCHA on the form would be the next step.
+
+## Tests
+
+```bash
+node --test request-api/worker.test.mjs      # the worker, with an in-memory bucket
+python3 test_process_request.py              # the checker: email text, SMTP, and whole runs
+```

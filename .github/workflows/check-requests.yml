@@ -1,0 +1,46 @@
+name: Check event requests
+
+# Checks submitted event requests with a plain script, no AI: process_request.py.
+# The request worker starts this workflow as soon as a request arrives
+# (workflow_dispatch). The hourly schedule picks up anything that was missed.
+# Nothing runs until the repository variable REQUEST_CHECKER_ENABLED is "true".
+#
+# This repository is public and so are these logs. process_request.py prints
+# only a short id, the outcome and a reason code with --send-mail, never the
+# request key, the approval link, the requester's email or the note.
+
+on:
+  workflow_dispatch: {}
+  schedule:
+    - cron: "17 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-requests
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: ${{ vars.REQUEST_CHECKER_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check pending requests
+        env:
+          REQUEST_API_BASE: ${{ vars.REQUEST_API_BASE }}
+          REQUEST_API_TOKEN: ${{ secrets.REQUEST_API_TOKEN }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ vars.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          MAIL_FROM: ${{ vars.MAIL_FROM }}
+        run: python3 process_request.py --all --send-mail
