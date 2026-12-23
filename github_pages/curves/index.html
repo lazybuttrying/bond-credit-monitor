@@ -221,7 +221,7 @@
       <tr><th></th><th>체결 시장 중앙값</th><th>호가 스프레드</th></tr>
       <tr><td>대상</td><td>그날 3건 이상 체결된 모든 발행자 (하루 약 130곳)</td><td>무보증 3년 AA- 회사채 (추이 페이지는 BBB-도 표시)</td></tr>
       <tr><td>만기</td><td>전 구간. 발행자 안에서 거래대금으로 가중</td><td>3년 고정</td></tr>
-      <tr><td>계산</td><td>발행자별 스프레드를 5거래일 이동중앙값으로 고른 뒤, 발행자들의 중앙값. 큰 발행자도 한 표</td><td>회사채 3년 최종호가수익률 − 국고채 3년 최종호가수익률</td></tr>
+      <tr><td>계산</td><td>발행자별 스프레드를 거래된 최근 5일의 이동중앙값으로 고른 뒤, 발행자들의 중앙값. 큰 발행자도 한 표</td><td>회사채 3년 최종호가수익률 − 국고채 3년 최종호가수익률</td></tr>
       <tr><td>구성</td><td>거래된 발행자에 따라 매일 바뀜</td><td>같은 등급과 만기로 고정</td></tr>
       <tr><td>답하는 질문</td><td>오늘 거래된 채권은 대체로 국채보다 얼마나 더 주나</td><td>AA- 3년물의 값이 어제보다 싸졌나</td></tr>
     </table></div>
@@ -233,7 +233,7 @@
       <tr><th></th><th>Traded market median</th><th>Quoted spread</th></tr>
       <tr><td>Covers</td><td>Every issuer with three or more trades that day (about 130 a day)</td><td>Unguaranteed 3-year AA- corporates (the trends page also shows BBB-)</td></tr>
       <tr><td>Maturity</td><td>All buckets, weighted by traded amount within each issuer</td><td>Fixed at 3 years</td></tr>
-      <tr><td>Calculation</td><td>Each issuer's spread is smoothed with a 5-trading-day rolling median, then the median is taken across issuers. A large issuer still counts once</td><td>3-year corporate final quoted yield − 3-year KTB final quoted yield</td></tr>
+      <tr><td>Calculation</td><td>Each issuer's spread is smoothed with a rolling median of its last five days with trades, then the median is taken across issuers. A large issuer still counts once</td><td>3-year corporate final quoted yield − 3-year KTB final quoted yield</td></tr>
       <tr><td>Composition</td><td>Changes daily with who traded</td><td>Fixed rating and maturity</td></tr>
       <tr><td>Question it answers</td><td>How much more than KTBs did today's traded bonds typically pay?</td><td>Did 3-year AA- paper cheapen since yesterday?</td></tr>
     </table></div>

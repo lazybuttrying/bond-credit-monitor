@@ -52,6 +52,17 @@
   .mode-tabs { display: flex; gap: 8px; max-width: 560px; margin: 18px auto 14px; }
   .mode-tab { flex: 1; padding: 11px 0; border: 1px solid #111827; border-radius: 10px; background: #fff; color: #111827; font-size: 15px; font-weight: 700; cursor: pointer; }
   .mode-tab.active { background: #111827; color: #fff; }
+  .method { max-width: 720px; margin: 14px auto 0; background: #fff; border: 1px solid #e5e5e5;
+            border-radius: 14px; padding: 6px 20px 16px; text-align: left; box-sizing: border-box; }
+  .method h2 { font-size: 17px; margin: 14px 0 4px; }
+  .method h3 { font-size: 15px; margin: 22px 0 4px; }
+  .method p { font-size: 14px; line-height: 1.7; margin: 0 0 6px; color: #1a1a1a; }
+  .method p.m-intro, .method p.m-ex { font-size: 13px; color: #666; }
+  .method .m-f { background: #f7f8fa; border-radius: 8px; padding: 12px 10px; margin: 8px 0;
+                 overflow-x: auto; }
+  .method math { font-size: 17px; }
+  .wrap.method-mode .past-label, .wrap.method-mode #eventBtns, .wrap.method-mode #eventCard,
+  .wrap.method-mode #anaStatus, .wrap.method-mode #pageNote { display: none !important; }
   .reg-btn { display: inline-block; padding: 7px 14px; border: 1px solid #1a1a1a;
              border-radius: 20px; background: #1a1a1a; color: #fff;
              text-decoration: none; font-size: 13px; font-weight: 600; }
@@ -115,6 +126,7 @@
     <div class="mode-tabs">
       <button class="mode-tab active" id="tabSearchBtn" type="button" data-i18n="tab_search">사건 검색</button>
       <button class="mode-tab" id="tabRequestBtn" type="button" data-i18n="tab_request">등록 요청</button>
+      <button class="mode-tab" id="tabMethodBtn" type="button" data-i18n="tab_method">산출 과정</button>
     </div>
     <div id="searchPanel">
     <div class="search-wrap">
@@ -137,6 +149,40 @@
       <ol class="req-steps" id="reqSteps" hidden></ol>
       </div>
     </div>
+    <div class="method" id="methodPanel" style="display:none">
+      <h2 data-i18n="m_title">국채 수익률곡선에서 사건 카드의 숫자까지</h2>
+      <p class="m-intro" data-i18n="m_intro">모든 사건 카드에 공통으로 쓰는 계산만 순서대로 적었습니다. "예"의 숫자는 설명용으로 지어낸 값입니다.</p>
+      <h3 data-i18n="m1_t">1. 체결을 만기 구간으로 나누기</h3>
+      <p data-i18n="m1_d">그날 장외에서 체결된 채권에서 중복을 빼고, 수익률이 0%보다 크고 30%보다 작은 체결만 씁니다. 잔존기간 (Y년 M개월 D일)을 햇수 τ로 바꿔 3M, 6M, 1Y, 2Y, 3Y, 5Y, 10Y, 20Y, 30Y의 9개 구간 b에 넣습니다.</p>
+      <div class="m-f"><math display="block"><mrow><mi>τ</mi><mo>=</mo><mi>Y</mi><mo>+</mo><mfrac><mrow><mi>M</mi></mrow><mrow><mn>12</mn></mrow></mfrac><mo>+</mo><mfrac><mrow><mi>D</mi></mrow><mrow><mn>365</mn></mrow></mfrac></mrow></math></div>
+      <p class="m-ex" data-i18n="m1_e">예: 2년 10개월 남은 채권은 τ = 2.83이라 3Y 구간 (2.5년 초과 4년 이하)에 들어갑니다.</p>
+      <h3 data-i18n="m2_t">2. 국채 수익률곡선</h3>
+      <p data-i18n="m2_d">구간마다 그날 체결된 국고채권 수익률의 중앙값을 구해 만기 순서로 이은 선입니다. C는 곡선의 값 (%), y는 체결 수익률, K는 그날 그 구간의 국고채권 체결 전체입니다. 만기를 보간하지 않습니다. 국고채권 체결이 없는 구간의 채권은 그날 계산에서 빠집니다.</p>
+      <div class="m-f"><math display="block"><mrow><msub><mi>C</mi><mrow><mi>t</mi></mrow></msub><mo>(</mo><mi>b</mi><mo>)</mo><mo>=</mo><munder><mi mathvariant="normal">median</mi><mrow><mi>k</mi><mo>∈</mo><msub><mi>K</mi><mrow><mi>t</mi><mo>,</mo><mi>b</mi></mrow></msub></mrow></munder><mspace width="0.25em"/><msub><mi>y</mi><mrow><mi>k</mi></mrow></msub></mrow></math></div>
+      <p class="m-ex" data-i18n="m2_e">예: 3Y 구간에서 국고채권이 3.86%, 3.87%, 3.90%에 체결됐으면 그날 곡선의 3Y 값은 3.87%입니다.</p>
+      <p class="m-ex"><a href="/bond-credit-monitor/curves/" data-i18n="m2_l">실제 곡선과 구간 경계 보기</a></p>
+      <h3 data-i18n="m3_t">3. 체결마다 스프레드 구하기</h3>
+      <p data-i18n="m3_d">체결 수익률에서 같은 날, 같은 구간의 곡선 값을 빼고 100을 곱해 bp로 바꿉니다. 국채를 뺀 값이라서 차트의 0bp 선이 국채입니다.</p>
+      <div class="m-f"><math display="block"><mrow><msub><mi>s</mi><mrow><mi>k</mi></mrow></msub><mo>=</mo><mn>100</mn><mo>×</mo><mo>(</mo><msub><mi>y</mi><mrow><mi>k</mi></mrow></msub><mo>−</mo><msub><mi>C</mi><mrow><mi>t</mi></mrow></msub><mo>(</mo><msub><mi>b</mi><mrow><mi>k</mi></mrow></msub><mo>)</mo><mo>)</mo></mrow></math></div>
+      <p class="m-ex" data-i18n="m3_e">예: 3Y 구간의 회사채가 4.27%에 체결됐으면 (4.27 − 3.87) × 100 = 40bp입니다.</p>
+      <h3 data-i18n="m4_t">4. 발행자의 하루 스프레드</h3>
+      <p data-i18n="m4_d">발행자 i의 체결 스프레드를 구간마다 중앙값 m으로 줄이고, 구간별 거래대금 A로 가중평균합니다. 하루에 3건 이상 체결된 발행자만 씁니다.</p>
+      <div class="m-f"><math display="block"><mrow><msub><mi>S</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>=</mo><mfrac><mrow><munder><mo>∑</mo><mi>b</mi></munder><msub><mi>A</mi><mrow><mi>i</mi><mo>,</mo><mi>b</mi></mrow></msub><mspace width="0.15em"/><msub><mi>m</mi><mrow><mi>i</mi><mo>,</mo><mi>b</mi></mrow></msub></mrow><mrow><munder><mo>∑</mo><mi>b</mi></munder><msub><mi>A</mi><mrow><mi>i</mi><mo>,</mo><mi>b</mi></mrow></msub></mrow></mfrac></mrow></math></div>
+      <p class="m-ex" data-i18n="m4_e">예: 2Y가 30bp (100억원), 3Y가 40bp (300억원)이면 (30 × 100 + 40 × 300) ÷ 400 = 37.5bp입니다.</p>
+      <h3 data-i18n="m5_t">5. 5일 이동중앙값으로 고르기</h3>
+      <p data-i18n="m5_d">하루만 튄 값을 줄이려고, 그 발행자가 거래된 최근 5일 (t₁부터 t₅까지, 당일 포함)의 중앙값을 그날 값으로 씁니다. 거래된 날이 5일이 안 되면 있는 날만 씁니다.</p>
+      <div class="m-f"><math display="block"><mrow><msub><mover><mi>S</mi><mo>~</mo></mover><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>=</mo><mi mathvariant="normal">median</mi><mo>(</mo><msub><mi>S</mi><mrow><mi>i</mi><mo>,</mo><msub><mi>t</mi><mrow><mn>1</mn></mrow></msub></mrow></msub><mo>,</mo><mo>…</mo><mo>,</mo><msub><mi>S</mi><mrow><mi>i</mi><mo>,</mo><msub><mi>t</mi><mrow><mn>5</mn></mrow></msub></mrow></msub><mo>)</mo></mrow></math></div>
+      <p class="m-ex" data-i18n="m5_e">예: 36, 52, 35, 37, 37.5bp이면 37bp입니다. 52bp로 튄 하루는 결과에 거의 영향을 주지 않습니다.</p>
+      <h3 data-i18n="m6_t">6. 시장과 그룹의 하루 값</h3>
+      <p data-i18n="m6_d">그날 값이 있는 발행자들을 모아 중앙값을 구합니다. g가 전체 발행자면 차트의 점선 (시장 중앙값), 상업은행이나 일반기업이면 각 그룹의 선입니다. 거래가 많은 발행자도 한 곳으로 셉니다.</p>
+      <div class="m-f"><math display="block"><mrow><msub><mi>M</mi><mrow><mi>g</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>=</mo><munder><mi mathvariant="normal">median</mi><mrow><mi>i</mi><mo>∈</mo><mi>g</mi></mrow></munder><mspace width="0.25em"/><msub><mover><mi>S</mi><mo>~</mo></mover><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub></mrow></math></div>
+      <p class="m-ex" data-i18n="m6_e">예: 은행 세 곳이 12, 15, 21bp이면 그날 상업은행채는 15bp입니다.</p>
+      <h3 data-i18n="m7_t">7. 사건 전후 비교</h3>
+      <p data-i18n="m7_d">사건일 T는 빼고, 앞 20거래일과 뒤 20거래일의 하루 값에서 각각 중앙값을 구합니다. 카드에 적힌 "전 20일"과 "후 20일"이 이 값입니다.</p>
+      <div class="m-f"><math display="block"><mrow><msup><mi>M</mi><mtext>pre</mtext></msup><mo>=</mo><mi mathvariant="normal">median</mi><mo>(</mo><msub><mi>M</mi><mrow><mi>T</mi><mo>−</mo><mn>20</mn></mrow></msub><mo>,</mo><mo>…</mo><mo>,</mo><msub><mi>M</mi><mrow><mi>T</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>)</mo></mrow></math></div><div class="m-f"><math display="block"><mrow><msup><mi>M</mi><mtext>post</mtext></msup><mo>=</mo><mi mathvariant="normal">median</mi><mo>(</mo><msub><mi>M</mi><mrow><mi>T</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>,</mo><mo>…</mo><mo>,</mo><msub><mi>M</mi><mrow><mi>T</mi><mo>+</mo><mn>20</mn></mrow></msub><mo>)</mo></mrow></math></div>
+      <p class="m-ex" data-i18n="m7_e">실제 값: 4/27 JR글로벌리츠 부도 카드의 시장 중앙값은 33.5bp에서 31.9bp가 됐습니다.</p>
+      <p class="m-ex" data-i18n="m7_n">하루가 아닌 기간을 다루는 카드는 구간만 다릅니다. 3월 오일쇼크는 3월의 앞뒤 20거래일을, 7/16 인상 ~ 9/15 고점은 차트 구간의 처음과 마지막 20거래일을 비교합니다. 사건 후 데이터가 없는 카드는 앞 20일만 보여줍니다.</p>
+    </div>
     <div class="ana-status" id="anaStatus" style="display:none"><span class="spin"></span><span id="anaStatusText"></span></div>
     <div class="past-label" data-i18n="past_label">이전 사건</div>
     <div class="events center" id="eventBtns"></div>
@@ -149,7 +195,7 @@
     <div class="stats" id="statsLine"></div>
     <h3 class="chart-title" id="chartTitle">차트: 동일 잔존기간 국고채를 기준으로 한 상업은행채와 일반회사채 스프레드 (bp)</h3>
     <div class="chart-desc" id="chartDesc">스프레드는 각 채권의 수익률에서 같은 날짜와 같은 잔존기간 구간에 속한 국고채 수익률 중앙값을 뺀 값이다. 검은 가로선은 국고채 기준인 0bp다. 점선은 시장 전체 중앙값이고 빨간 점선은 기준금리 인상일이다. 선이 끊긴 구간은 해당 그룹 거래가 없어 중앙값을 못 구한 날이다.</div>
-    <div class="chart-desc"><a href="/bond-credit-monitor/curves/" data-i18n="def_link">국채 기준과 시장 중앙값의 정의 보기</a></div>
+    <div class="chart-desc"><a href="/bond-credit-monitor/curves/" data-i18n="def_link">국채 기준과 시장 중앙값의 정의 보기</a> · <a href="#method" data-i18n="method_link">산출 과정과 수식 보기</a></div>
     <div id="chart"></div>
     <div id="extraWrap" style="display:none">
       <h3 class="chart-title" id="extraTitle"></h3>
@@ -170,7 +216,7 @@
     <ul class="sources" id="srcList"></ul>
   </div>
 
-  <div class="note" data-i18n="page_note">뉴스 요약은 2026년 1~9월 회사채 뉴스 정리 기준이며 배경 설명이다. 차트는 내 거래 데이터 기준 (발행자별 5일 이동중앙값 평활 후 일별 중앙값)이다.</div>
+  <div class="note" id="pageNote" data-i18n="page_note">뉴스 요약은 2026년 1~9월 회사채 뉴스 정리 기준이며 배경 설명이다. 차트는 내 거래 데이터 기준 (발행자별 5일 이동중앙값 평활 후 일별 중앙값)이다.</div>
   <div class="foot"><a href="https://sdykim.me/">sdykim.me</a> · Doyeon Kim</div>
 </div>
 
@@ -196,6 +242,33 @@ ko: {
   req_btn: "이 기사 등록 요청하기",
   tab_search: "사건 검색",
   tab_request: "등록 요청",
+  tab_method: "산출 과정",
+  method_link: "산출 과정과 수식 보기",
+  m_title: "국채 수익률곡선에서 사건 카드의 숫자까지",
+  m_intro: "모든 사건 카드에 공통으로 쓰는 계산만 순서대로 적었습니다. \"예\"의 숫자는 설명용으로 지어낸 값입니다.",
+  m1_t: "1. 체결을 만기 구간으로 나누기",
+  m1_d: "그날 장외에서 체결된 채권에서 중복을 빼고, 수익률이 0%보다 크고 30%보다 작은 체결만 씁니다. 잔존기간 (Y년 M개월 D일)을 햇수 τ로 바꿔 3M, 6M, 1Y, 2Y, 3Y, 5Y, 10Y, 20Y, 30Y의 9개 구간 b에 넣습니다.",
+  m1_e: "예: 2년 10개월 남은 채권은 τ = 2.83이라 3Y 구간 (2.5년 초과 4년 이하)에 들어갑니다.",
+  m2_t: "2. 국채 수익률곡선",
+  m2_d: "구간마다 그날 체결된 국고채권 수익률의 중앙값을 구해 만기 순서로 이은 선입니다. C는 곡선의 값 (%), y는 체결 수익률, K는 그날 그 구간의 국고채권 체결 전체입니다. 만기를 보간하지 않습니다. 국고채권 체결이 없는 구간의 채권은 그날 계산에서 빠집니다.",
+  m2_e: "예: 3Y 구간에서 국고채권이 3.86%, 3.87%, 3.90%에 체결됐으면 그날 곡선의 3Y 값은 3.87%입니다.",
+  m2_l: "실제 곡선과 구간 경계 보기",
+  m3_t: "3. 체결마다 스프레드 구하기",
+  m3_d: "체결 수익률에서 같은 날, 같은 구간의 곡선 값을 빼고 100을 곱해 bp로 바꿉니다. 국채를 뺀 값이라서 차트의 0bp 선이 국채입니다.",
+  m3_e: "예: 3Y 구간의 회사채가 4.27%에 체결됐으면 (4.27 − 3.87) × 100 = 40bp입니다.",
+  m4_t: "4. 발행자의 하루 스프레드",
+  m4_d: "발행자 i의 체결 스프레드를 구간마다 중앙값 m으로 줄이고, 구간별 거래대금 A로 가중평균합니다. 하루에 3건 이상 체결된 발행자만 씁니다.",
+  m4_e: "예: 2Y가 30bp (100억원), 3Y가 40bp (300억원)이면 (30 × 100 + 40 × 300) ÷ 400 = 37.5bp입니다.",
+  m5_t: "5. 5일 이동중앙값으로 고르기",
+  m5_d: "하루만 튄 값을 줄이려고, 그 발행자가 거래된 최근 5일 (t₁부터 t₅까지, 당일 포함)의 중앙값을 그날 값으로 씁니다. 거래된 날이 5일이 안 되면 있는 날만 씁니다.",
+  m5_e: "예: 36, 52, 35, 37, 37.5bp이면 37bp입니다. 52bp로 튄 하루는 결과에 거의 영향을 주지 않습니다.",
+  m6_t: "6. 시장과 그룹의 하루 값",
+  m6_d: "그날 값이 있는 발행자들을 모아 중앙값을 구합니다. g가 전체 발행자면 차트의 점선 (시장 중앙값), 상업은행이나 일반기업이면 각 그룹의 선입니다. 거래가 많은 발행자도 한 곳으로 셉니다.",
+  m6_e: "예: 은행 세 곳이 12, 15, 21bp이면 그날 상업은행채는 15bp입니다.",
+  m7_t: "7. 사건 전후 비교",
+  m7_d: "사건일 T는 빼고, 앞 20거래일과 뒤 20거래일의 하루 값에서 각각 중앙값을 구합니다. 카드에 적힌 \"전 20일\"과 \"후 20일\"이 이 값입니다.",
+  m7_e: "실제 값: 4/27 JR글로벌리츠 부도 카드의 시장 중앙값은 33.5bp에서 31.9bp가 됐습니다.",
+  m7_n: "하루가 아닌 기간을 다루는 카드는 구간만 다릅니다. 3월 오일쇼크는 3월의 앞뒤 20거래일을, 7/16 인상 ~ 9/15 고점은 차트 구간의 처음과 마지막 20거래일을 비교합니다. 사건 후 데이터가 없는 카드는 앞 20일만 보여줍니다.",
   req_note: "링크와 이메일을 넣고 보내기를 누르면 요청이 접수됩니다. 확인 후 등록됩니다.",
   req_link_ph: "기사 링크",
   req_email_ph: "이메일",
@@ -251,6 +324,33 @@ en: {
   req_btn: "Request registration for this article",
   tab_search: "Search events",
   tab_request: "Request registration",
+  tab_method: "Method",
+  method_link: "See the calculation steps and formulas",
+  m_title: "From the KTB yield curve to the figures on an event card",
+  m_intro: "Only the calculations shared by every event card, in order. Figures marked \"Example\" are made up for illustration.",
+  m1_t: "1. Sort trades into maturity buckets",
+  m1_d: "Take the day's OTC bond trades, drop duplicates, and keep yields above 0% and below 30%. Remaining maturity (Y years, M months, D days) becomes τ in years, and each trade goes into one of nine buckets b: 3M, 6M, 1Y, 2Y, 3Y, 5Y, 10Y, 20Y, 30Y.",
+  m1_e: "Example: a bond with 2 years 10 months left has τ = 2.83, so it falls in the 3Y bucket (over 2.5 and up to 4 years).",
+  m2_t: "2. KTB yield curve",
+  m2_d: "The median yield of the Korea Treasury Bonds traded that day in each bucket, joined in order of maturity. C is the curve value (%), y a traded yield, and K the set of that day's KTB trades in the bucket. Maturities are not interpolated. If no KTB traded in a bucket, bonds in that bucket are left out that day.",
+  m2_e: "Example: if KTBs in the 3Y bucket traded at 3.86%, 3.87% and 3.90%, the 3Y point on the curve is 3.87%.",
+  m2_l: "See the actual curve and bucket boundaries",
+  m3_t: "3. Spread of each trade",
+  m3_d: "Subtract the curve value for the same day and bucket from the traded yield, then multiply by 100 to get bp. KTBs are what is subtracted, so the 0bp line on the charts is the KTB benchmark.",
+  m3_e: "Example: a corporate bond in the 3Y bucket traded at 4.27% has a spread of (4.27 − 3.87) × 100 = 40bp.",
+  m4_t: "4. An issuer's daily spread",
+  m4_d: "Reduce issuer i's trade spreads to a median m in each bucket, then average the buckets weighted by traded amount A. Only issuers with three or more trades that day are used.",
+  m4_e: "Example: 30bp in 2Y (KRW 10bn) and 40bp in 3Y (KRW 30bn) give (30 × 10 + 40 × 30) ÷ 40 = 37.5bp.",
+  m5_t: "5. Smooth with a 5-day rolling median",
+  m5_d: "To damp one-day jumps, the day's value is the median of the issuer's five most recent days with trades (t₁ to t₅, including the day itself). With fewer than five such days, the available ones are used.",
+  m5_e: "Example: 36, 52, 35, 37 and 37.5bp give 37bp. The one-day jump to 52bp barely affects the result.",
+  m6_t: "6. Daily value for the market and each group",
+  m6_d: "Take the median across all issuers with a value that day. When g is every issuer, this is the dotted market median on the charts; when g is commercial banks or regular corporates, it is that group's line. A heavily traded issuer still counts once.",
+  m6_e: "Example: three banks at 12, 15 and 21bp make commercial bank bonds 15bp that day.",
+  m7_t: "7. Before and after the event",
+  m7_d: "Leave out the event day T and take the median of the daily values over the 20 trading days before it and the 20 after it. These are the \"20d before\" and \"20d after\" figures on the cards.",
+  m7_e: "Actual figures: on the Apr 27 JR Global REIT default card, the market median went from 33.5bp to 31.9bp.",
+  m7_n: "Cards about a period rather than one day differ only in the windows. The March oil shock compares the 20 trading days on each side of March, and Jul 16 Hike to Sep 15 Peak compares the first and last 20 trading days of its chart. Cards with no data after the event show only the 20 days before.",
   req_note: "Enter the article link and your email, then press send. Each request is checked before it is registered.",
   req_link_ph: "Article link",
   req_email_ph: "Email",
@@ -439,11 +539,31 @@ document.addEventListener('click', e => {
   if (!e.target.closest('.search-wrap')) searchDrop.style.display = 'none';
 });
 function setMode(mode) {
-  const isSearch = mode === 'search';
-  document.getElementById('searchPanel').style.display = isSearch ? 'block' : 'none';
-  document.getElementById('reqWrap').style.display = isSearch ? 'none' : 'block';
-  document.getElementById('tabSearchBtn').classList.toggle('active', isSearch);
-  document.getElementById('tabRequestBtn').classList.toggle('active', !isSearch);
+  const wrap = document.querySelector('.wrap');
+  const wasMethod = wrap.classList.contains('method-mode');
+  [['search', 'searchPanel', 'tabSearchBtn'], ['request', 'reqWrap', 'tabRequestBtn'],
+   ['method', 'methodPanel', 'tabMethodBtn']].forEach(([m, panel, tab]) => {
+    document.getElementById(panel).style.display = m === mode ? 'block' : 'none';
+    document.getElementById(tab).classList.toggle('active', m === mode);
+  });
+  wrap.classList.toggle('method-mode', mode === 'method');
+  if (mode !== 'method') {
+    if (window.location.hash === '#method') {
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+    // Charts drawn while the card was hidden have no width until resized.
+    if (wasMethod) window.dispatchEvent(new Event('resize'));
+  }
+}
+// #method opens the calculation tab, so it can be linked and the back
+// button leaves it.
+function syncMethodHash() {
+  if (window.location.hash === '#method') {
+    setMode('method');
+    window.scrollTo(0, 0);
+  } else if (document.querySelector('.wrap').classList.contains('method-mode')) {
+    setMode('search');
+  }
 }
 function openRequestForm(prefill) {
   if (prefill) document.getElementById('reqLink').value = prefill;
@@ -553,6 +673,9 @@ async function sendRequest() {
 }
 document.getElementById('tabSearchBtn').addEventListener('click', () => setMode('search'));
 document.getElementById('tabRequestBtn').addEventListener('click', () => setMode('request'));
+document.getElementById('tabMethodBtn').addEventListener('click', () => { window.location.hash = 'method'; });
+window.addEventListener('hashchange', syncMethodHash);
+syncMethodHash();
 document.getElementById('reqSend').addEventListener('click', sendRequest);
 const GROUP_STYLE = {
   market: { width: 2, color: '#666', dash: 'dot' },
@@ -692,6 +815,9 @@ function render(id) {
       x: mk.date, y: 1, yref: 'paper', text: markerLabel(mk), showarrow: false,
       font: { size: 11, color: mk.color }
     })));
+    // Plotly appends to the div, so the loading text has to go first.
+    Plotly.purge(el);
+    el.innerHTML = '';
     Plotly.newPlot('chart', traces, {
       margin: { t: 20, r: 10, b: 40, l: 50 },
       yaxis: { title: 'bp' }, height: 360,
