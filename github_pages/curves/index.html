@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>국채 커브와 시장 기준 정의 — 회사채 신용 스프레드 모니터</title>
+<script src="https://cdn.plot.ly/plotly-basic-2.35.2.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+         margin: 0; padding: 16px; background: #f7f8fa; color: #1a1a1a; line-height: 1.7; }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 8px 0 4px; }
+  h2 { font-size: 17px; margin: 0 0 10px; }
+  h3 { font-size: 15px; margin: 20px 0 6px; }
+  .sub { color: #666; font-size: 13px; margin-bottom: 20px; }
+  .card { background: #fff; border-radius: 12px; padding: 18px; margin-bottom: 16px;
+          box-shadow: 0 1px 3px rgba(0,0,0,.08); font-size: 14px; }
+  .card p { margin: 6px 0; }
+  .formula { background: #f3f5f8; border: 1px solid #e3e8ef; border-radius: 8px;
+             padding: 10px 14px; font-family: ui-monospace, Menlo, Consolas, monospace;
+             font-size: 13px; overflow-x: auto; white-space: nowrap; margin: 10px 0; }
+  .src { color: #767676; font-size: 12px; margin-top: 8px; }
+  .chart-title { font-size: 14px; font-weight: 600; margin: 18px 0 2px; }
+  .chart { width: 100%; height: 320px; }
+  .chart-empty { color: #666; font-size: 13px; padding: 16px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 10px 0; }
+  th, td { padding: 8px 8px 8px 0; text-align: left; vertical-align: top; border-bottom: 1px solid #eee; }
+  th { color: #666; font-weight: 600; white-space: nowrap; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .names td:first-child { font-weight: 600; min-width: 108px; }
+  .names { min-width: 760px; }
+  .names th:nth-child(3), .names td:nth-child(3), .names td:nth-child(4) { white-space: nowrap; }
+  .cmp { min-width: 560px; }
+  .cmp td:first-child { color: #666; white-space: nowrap; }
+  .tblwrap { overflow-x: auto; }
+  .warn { background: #fff8e6; border: 1px solid #f0d98c; border-radius: 8px;
+          padding: 10px 12px; font-size: 13px; margin: 10px 0; }
+  ul { margin: 6px 0 6px 18px; padding: 0; }
+  li { margin: 4px 0; }
+  a { color: #2563eb; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .en { display: none; }
+  body.lang-en .en { display: block; }
+  body.lang-en .ko { display: none; }
+  span.en { display: none; }
+  body.lang-en span.en { display: inline; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<style>
+  .site-nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; align-items: center; }
+  .site-nav a { padding: 7px 13px; border: 1px solid #ddd; border-radius: 20px;
+                background: #fff; color: #1a1a1a; text-decoration: none; font-size: 13.5px; }
+  .site-nav a.on { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
+  .site-nav a.site-logo { border: none; background: none; padding: 7px 6px 7px 0;
+                font-weight: 700; font-size: 15px; }
+  .site-nav a.site-logo.on { background: none; color: #1a1a1a; }
+  .site-nav .menu-btn { padding: 7px 13px; border: 1px solid #ddd; border-radius: 20px;
+                background: #fff; color: #1a1a1a; font-size: 13.5px; cursor: pointer; }
+  .site-nav .menu-btn.on { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
+  .site-sub { display: none; margin: -6px 0 16px; }
+  .site-sub.open { display: block; }
+  .site-sub a { display: block; padding: 8px 10px; color: #1a1a1a; text-decoration: none;
+                font-size: 13.5px; border-bottom: 1px solid #eee; }
+  .site-sub a.on { font-weight: 700; }
+  .site-foot { text-align: center; padding: 16px 0 6px; margin-top: 20px;
+               border-top: 1px solid #eee; font-size: 12.5px; }
+  .site-foot a { color: #888; text-decoration: none; }
+</style>
+<nav class="site-nav">
+  <a class="site-logo" href="/bond-credit-monitor/" data-i18n="nav_logo">회사채 신용 스프레드 모니터</a>
+  <a href="/bond-credit-monitor/" data-i18n="nav_monthly">사건별 시장 반응</a>
+  <button type="button" class="menu-btn" id="siteMenuBtn" data-i18n="nav_menu">메뉴 ▾</button>
+</nav>
+<div class="site-sub" id="siteSub">
+  <a href="/bond-credit-monitor/monitor/" data-i18n="nav_monitor">모니터</a>
+  <a href="/bond-credit-monitor/trends/" data-i18n="nav_trends" style="margin-left:16px">산업별 전체 추이</a>
+  <a href="/bond-credit-monitor/structure/" data-i18n="nav_structure" style="margin-left:32px">차환 리스크·등급 내 분산</a>
+  <a href="/bond-credit-monitor/divergence/" data-i18n="nav_divergence" style="margin-left:48px">신용-주식 괴리</a>
+  <a href="/bond-credit-monitor/insurance/" data-i18n="nav_insurance" style="margin-left:64px">보험사 투자자 흐름</a>
+</div>
+<script>
+(function () {
+  var here = window.location.pathname.replace(/\/$/, '') || '/';
+  var subHit = false;
+  document.querySelectorAll('.site-sub a').forEach(function (a) {
+    var p = new URL(a.getAttribute('href'), window.location.origin).pathname.replace(/\/$/, '') || '/';
+    if (p === here) { a.classList.add('on'); subHit = true; }
+  });
+  document.querySelectorAll('.site-nav a').forEach(function (a) {
+    if (a.classList.contains('site-logo')) return;
+    var p = new URL(a.getAttribute('href'), window.location.origin).pathname.replace(/\/$/, '') || '/';
+    if (p === here) a.classList.add('on');
+  });
+  var btn = document.getElementById('siteMenuBtn');
+  var sub = document.getElementById('siteSub');
+  if (subHit) { sub.classList.add('open'); btn.classList.add('on'); }
+  btn.addEventListener('click', function () { sub.classList.toggle('open'); });
+  document.addEventListener('DOMContentLoaded', function () {
+    if (document.querySelector('.site-foot')) return;
+    var lang = 'ko';
+    try { lang = localStorage.getItem('bond-lang') || 'ko'; } catch (e) {}
+    var foot = document.createElement('div');
+    foot.className = 'site-foot';
+    [['concepts', '신용평가 개념 가이드', 'Credit concepts guide'],
+     ['curves', '국채 커브와 시장 기준 정의', 'KTB curve and market definitions']].forEach(function (l, i) {
+      if (i) foot.appendChild(document.createTextNode(' · '));
+      var a = document.createElement('a');
+      a.href = '/bond-credit-monitor/' + l[0] + '/';
+      a.textContent = lang === 'en' ? l[2] : l[1];
+      foot.appendChild(a);
+    });
+    document.body.appendChild(foot);
+  });
+})();
+</script>
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+    <h1><span class="ko">국채 커브와 시장 기준 정의</span><span class="en">KTB Curve and Market Benchmark Definitions</span></h1>
+    <button id="langBtn" style="padding:6px 12px;border:1px solid #ccc;border-radius:6px;background:#fff;cursor:pointer;font-size:13px">EN</button>
+  </div>
+  <div class="sub ko">이 사이트의 "국채"와 "시장"은 페이지마다 다른 계산을 가리킵니다. 각각에 이름을 하나씩 붙이고 뜻을 정합니다.</div>
+  <div class="sub en">"KTB" and "market" refer to different calculations on different pages of this site. This page gives each one a name and a definition.</div>
+
+  <div class="card">
+    <div class="ko">
+    <h2>1. 다섯 가지 이름</h2>
+    <p><b>커브</b>는 하루를 고정하고 잔존기간을 따라 그린 선입니다. <b>기준선</b>은 날짜를 따라 그린 선이고, 하루에 값이 하나입니다.
+    사건별 차트의 점선 "시장 중앙값"은 기준선이지 커브가 아닙니다.</p>
+    <div class="tblwrap"><table class="names">
+      <tr><th>이름</th><th>화면에 적힌 말</th><th>가로축</th><th>값</th><th>원천</th></tr>
+      <tr><td>국채 커브</td><td><a href="../monitor/">모니터</a>의 "국채 수익률 곡선"</td><td>잔존기간</td><td>수익률 (%)</td><td>장외 체결</td></tr>
+      <tr><td>국채 기준 0bp</td><td><a href="../">사건별 시장 반응</a>의 검은 가로선</td><td>날짜</td><td>항상 0bp</td><td>국채 커브를 뺀 결과</td></tr>
+      <tr><td>체결 시장 중앙값</td><td><a href="../">사건별 시장 반응</a>의 점선 "시장 중앙값"</td><td>날짜</td><td>스프레드 (bp)</td><td>장외 체결, 발행자 전체</td></tr>
+      <tr><td>호가 스프레드</td><td><a href="../trends/">산업별 전체 추이</a>의 "시장 전체, 회사채 스프레드", <a href="../insurance/">보험사 투자자 흐름</a>의 "AA- 스프레드"</td><td>날짜</td><td>스프레드 (bp)</td><td>금융투자협회 최종호가수익률, 3년물</td></tr>
+      <tr><td>시장 커브</td><td>아직 어느 페이지에도 없음</td><td>잔존기간</td><td>수익률 (%)</td><td>5절 참조</td></tr>
+    </table></div>
+    </div>
+    <div class="en">
+    <h2>1. Five names</h2>
+    <p>A <b>curve</b> fixes one day and runs along remaining maturity. A <b>benchmark line</b> runs along dates and has one value per day.
+    The dotted "market median" on the event charts is a benchmark line, not a curve.</p>
+    <div class="tblwrap"><table class="names">
+      <tr><th>Name</th><th>Label on the site</th><th>Horizontal axis</th><th>Value</th><th>Source</th></tr>
+      <tr><td>KTB curve</td><td>"KTB Yield Curve" on the <a href="../monitor/">monitor</a></td><td>Remaining maturity</td><td>Yield (%)</td><td>OTC trades</td></tr>
+      <tr><td>KTB zero line</td><td>Black horizontal line on <a href="../">market moves by event</a></td><td>Date</td><td>Always 0bp</td><td>What is left after subtracting the KTB curve</td></tr>
+      <tr><td>Traded market median</td><td>Dotted "market median" on <a href="../">market moves by event</a></td><td>Date</td><td>Spread (bp)</td><td>OTC trades, all issuers</td></tr>
+      <tr><td>Quoted spread</td><td>"Market-wide, corporate bond spread" on <a href="../trends/">all trends by industry</a>, "AA- spread" on <a href="../insurance/">insurer flows</a></td><td>Date</td><td>Spread (bp)</td><td>KOFIA final quoted yields, 3-year</td></tr>
+      <tr><td>Market curve</td><td>Not on any page yet</td><td>Remaining maturity</td><td>Yield (%)</td><td>See section 5</td></tr>
+    </table></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="ko">
+    <h2>2. 국채 커브</h2>
+    <p>하루 동안 장외에서 체결된 국고채권을 잔존기간 9개 구간으로 나누고, 구간마다 체결 수익률의 중앙값을 구해 이은 선입니다.
+    이 사이트의 체결 기준 스프레드는 모두 같은 방식으로 구한 국채 값을 뺍니다.</p>
+    <div class="formula">국채 커브(날짜, 구간) = 중앙값( 그날 그 구간에서 체결된 국고채권의 수익률 )</div>
+    </div>
+    <div class="en">
+    <h2>2. KTB curve</h2>
+    <p>Each day's OTC trades in Korea Treasury Bonds are split into nine remaining-maturity buckets. The curve joins the median traded yield of each bucket.
+    Every trade-based spread on this site subtracts KTB values calculated this way.</p>
+    <div class="formula">KTB curve(date, bucket) = median( yields of KTBs traded that day in that bucket )</div>
+    </div>
+    <div class="chart-title" id="ktbTitle"></div>
+    <div class="chart" id="ktbChart"></div>
+    <div class="tblwrap"><table id="ktbTable"></table></div>
+    <div class="ko">
+    <h3>이 커브가 아닌 것</h3>
+    <ul>
+      <li><b>최종호가 커브가 아닙니다.</b> 최종호가수익률은 증권사가 보고한 호가의 평균이고, 이 커브는 실제 체결의 중앙값입니다. 3년 구간은 두 값이 가깝습니다: 2026-09-16 체결 4.075%, 호가 4.053%, 2026-10-16 체결 3.870%, 호가 3.854%.</li>
+      <li><b>민평 커브나 현물(제로) 커브가 아닙니다.</b> 채권평가사의 평가 수익률을 쓰지 않고, 이표를 떼어 낸 할인율도 아닙니다.</li>
+      <li><b>만기를 보간하지 않습니다.</b> 교과서의 G-spread는 채권과 만기가 똑같은 국채 수익률을 보간해서 뺍니다. 여기서는 같은 구간의 중앙값을 뺍니다.</li>
+    </ul>
+    <h3>읽을 때 주의할 점</h3>
+    <ul>
+      <li><b>구간 안의 만기 차이가 스프레드에 섞입니다.</b> 2026-10-16에 1Y는 3.643%, 2Y는 3.822%로 1년에 약 18bp 차이였습니다. 채권 만기가 국채 중앙값과 반년 어긋나면 신용과 무관하게 약 9bp가 더해지거나 빠집니다.</li>
+      <li><b>구간별 최소 체결 건수가 없습니다.</b> 2026-10-16의 3M은 4.050%로 6M(3.478%)보다 57bp 높습니다. 적은 체결에서 튄 값일 수 있지만, 구간별 체결 건수를 공개하지 않아 여기서는 확인할 수 없습니다. 튄 값이라면 그날 3M 구간의 스프레드는 모두 그만큼 좁게 계산됩니다.</li>
+    </ul>
+    </div>
+    <div class="en">
+    <h3>What this curve is not</h3>
+    <ul>
+      <li><b>Not the final-quote curve.</b> Final quoted yields average the quotes that securities firms report. This curve is the median of actual trades. At three years the two are close: 4.075% traded against 4.053% quoted on 2026-09-16, and 3.870% against 3.854% on 2026-10-16.</li>
+      <li><b>Not an evaluated-price curve or a spot (zero) curve.</b> It uses no pricing-agency valuations, and its yields are not coupon-stripped discount rates.</li>
+      <li><b>Not interpolated.</b> A textbook G-spread subtracts a government yield interpolated to the bond's exact maturity. This site subtracts the median of the same bucket.</li>
+    </ul>
+    <h3>Reading it with care</h3>
+    <ul>
+      <li><b>Maturity differences inside a bucket leak into spreads.</b> On 2026-10-16 the 1Y point was 3.643% and the 2Y point 3.822%, about 18bp over one year. A bond half a year away from the median KTB gains or loses about 9bp that has nothing to do with credit.</li>
+      <li><b>Buckets have no minimum trade count.</b> The 3M point on 2026-10-16 is 4.050%, 57bp above 6M (3.478%). It may be an outlier from a few trades, but the site does not publish trade counts by bucket, so this page cannot confirm it. If it is an outlier, every 3M-bucket spread that day is too tight by the same amount.</li>
+    </ul>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="ko">
+    <h2>3. 국채 기준 0bp</h2>
+    <div class="formula">스프레드(bp) = ( 채권 수익률 − 국채 커브의 같은 날짜, 같은 구간 값 ) × 100</div>
+    <p>국채 커브를 빼고 나면 국채 자신이 0이 됩니다. 이 선이 평평하다고 해서 국채 금리가 움직이지 않은 것은 아닙니다.</p>
+    <p>그래서 <b>국채 금리가 회사채 금리보다 더 오르면, 회사채 금리가 올라도 스프레드는 좁아집니다.</b>
+    예를 들어 국채가 3.20%에서 3.50%로, 회사채가 3.70%에서 3.90%로 오르면 스프레드는 50bp에서 40bp로 줄어듭니다. 이것만으로 신용이 좋아졌다고 읽을 수 없습니다.</p>
+    </div>
+    <div class="en">
+    <h2>3. KTB zero line</h2>
+    <div class="formula">Spread (bp) = ( bond yield − KTB curve value for the same date and bucket ) × 100</div>
+    <p>Once the KTB curve is subtracted, KTBs themselves sit at zero. A flat line here does not mean KTB yields stood still.</p>
+    <p><b>When KTB yields rise more than corporate yields, spreads narrow even though corporate yields are rising.</b>
+    For example, if a KTB goes from 3.20% to 3.50% and a corporate bond from 3.70% to 3.90%, the spread falls from 50bp to 40bp. That alone does not show that credit improved.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="ko">
+    <h2>4. "시장"의 두 가지 측정</h2>
+    <p>둘 다 "시장 전체"라고 불렸지만 재는 대상이 다르고, 방향이 반대일 때도 있습니다.</p>
+    <div class="tblwrap"><table class="cmp">
+      <tr><th></th><th>체결 시장 중앙값</th><th>호가 스프레드</th></tr>
+      <tr><td>대상</td><td>그날 3건 이상 체결된 모든 발행자 (하루 약 130곳)</td><td>무보증 3년 AA- 회사채 (추이 페이지는 BBB-도 표시)</td></tr>
+      <tr><td>만기</td><td>전 구간. 발행자 안에서 거래대금으로 가중</td><td>3년 고정</td></tr>
+      <tr><td>계산</td><td>발행자별 스프레드를 5거래일 이동중앙값으로 고른 뒤, 발행자들의 중앙값. 큰 발행자도 한 표</td><td>회사채 3년 최종호가수익률 − 국고채 3년 최종호가수익률</td></tr>
+      <tr><td>구성</td><td>거래된 발행자에 따라 매일 바뀜</td><td>같은 등급과 만기로 고정</td></tr>
+      <tr><td>답하는 질문</td><td>오늘 거래된 채권은 대체로 국채보다 얼마나 더 주나</td><td>AA- 3년물의 값이 어제보다 싸졌나</td></tr>
+    </table></div>
+    </div>
+    <div class="en">
+    <h2>4. Two measures of "the market"</h2>
+    <p>Both have been labelled market-wide, but they measure different things and sometimes move in opposite directions.</p>
+    <div class="tblwrap"><table class="cmp">
+      <tr><th></th><th>Traded market median</th><th>Quoted spread</th></tr>
+      <tr><td>Covers</td><td>Every issuer with three or more trades that day (about 130 a day)</td><td>Unguaranteed 3-year AA- corporates (the trends page also shows BBB-)</td></tr>
+      <tr><td>Maturity</td><td>All buckets, weighted by traded amount within each issuer</td><td>Fixed at 3 years</td></tr>
+      <tr><td>Calculation</td><td>Each issuer's spread is smoothed with a 5-trading-day rolling median, then the median is taken across issuers. A large issuer still counts once</td><td>3-year corporate final quoted yield − 3-year KTB final quoted yield</td></tr>
+      <tr><td>Composition</td><td>Changes daily with who traded</td><td>Fixed rating and maturity</td></tr>
+      <tr><td>Question it answers</td><td>How much more than KTBs did today's traded bonds typically pay?</td><td>Did 3-year AA- paper cheapen since yesterday?</td></tr>
+    </table></div>
+    </div>
+    <div class="chart-title" id="mktTitle"></div>
+    <div class="chart" id="mktChart"></div>
+    <div class="ko">
+    <div class="warn"><b>2026년 3월에는 둘이 반대로 움직였습니다.</b> 3월 첫 거래일 전 20거래일과 3월 마지막 거래일부터 20거래일의 중앙값을 비교하면, 호가 스프레드는 54.1bp에서 65.8bp로 벌어졌고 체결 시장 중앙값은 40.5bp에서 33.9bp로 좁아졌습니다. "스프레드가 좁아졌다"는 말은 어느 쪽인지 밝혀야 뜻이 정해집니다.</div>
+    <p>2025-10-24부터 2026-11-26까지 253거래일을 비교하면, 호가 스프레드가 보통 28bp쯤 높습니다. 20거래일 변화의 방향이 같았던 날은 66%, 5거래일 변화는 52%입니다.</p>
+    <h3>"시장 중앙값"은 회사채만의 중앙값이 아닙니다</h3>
+    <p>발행자-일 기준으로 일반기업이 34%, 금융회사가 36%, 공공 부문(공기업, 특수채, 정책금융, 통안증권, 지방채)이 29%입니다. 국고채권도 발행자 하나로 들어갑니다.
+    공공 부문을 빼면 중앙값은 보통 12bp쯤 높아집니다.</p>
+    <p class="src">구성 비중은 2024-04-08부터 2026-10-20까지 30일 이상 거래된 발행자 394곳으로 계산한 근삿값입니다. 나머지 1%는 유동화 SPC입니다.</p>
+    <h3>어느 것을 볼까</h3>
+    <ul>
+      <li>한 발행자가 시장과 다르게 움직였는지 볼 때: <b>체결 시장 중앙값</b>. 발행자 스프레드와 같은 방식으로 계산한 값입니다.</li>
+      <li>뉴스의 "AA- 스프레드"와 맞춰 볼 때: <b>호가 스프레드</b>. 2026년 7월에 67.5bp에서 72.0bp로 벌어졌다는 보도도 이 값입니다.</li>
+      <li>체결 시장 중앙값은 <b>하루 값이 아니라 며칠의 중앙값</b>으로 비교합니다. 거래된 발행자가 바뀌면 하루에도 크게 움직입니다. 2026-07-31 하루 값은 31.5bp였지만 7월 마지막 5거래일 중앙값은 36.6bp로, 첫 5거래일(37.3bp)과 거의 같습니다.</li>
+      <li>두 값을 서로 빼거나 한 문장에서 이어 비교하지 않습니다.</li>
+    </ul>
+    </div>
+    <div class="en">
+    <div class="warn"><b>In March 2026 they moved in opposite directions.</b> Comparing the median of the 20 trading days before March's first trading day with that of the 20 trading days starting on its last, the quoted spread widened from 54.1bp to 65.8bp while the traded market median narrowed from 40.5bp to 33.9bp. "Spreads narrowed" means little until you say which one.</div>
+    <p>Over 253 trading days from 2025-10-24 to 2026-11-26, the quoted spread was typically about 28bp higher. Their 20-day changes had the same sign on 66% of days, and their 5-day changes on 52%.</p>
+    <h3>The "market median" is not a corporate-only median</h3>
+    <p>By issuer-days, it is 34% non-financial corporates, 36% financial companies and 29% public sector (public corporations, special bonds, policy banks, Monetary Stabilization Bonds and local government bonds). KTBs also count as one issuer.
+    Without the public sector, the median is typically about 12bp higher.</p>
+    <p class="src">Shares are approximate, computed from the 394 issuers that traded on at least 30 days between 2024-04-08 and 2026-10-20. The remaining 1% is securitization SPCs.</p>
+    <h3>Which one to use</h3>
+    <ul>
+      <li>To see whether one issuer moved differently from the market: the <b>traded market median</b>. It is calculated the same way as issuer spreads.</li>
+      <li>To match an "AA- spread" quoted in the news: the <b>quoted spread</b>. The reported July 2026 widening from 67.5bp to 72.0bp is this one.</li>
+      <li>Compare the traded market median over <b>several days, not single days</b>. It can jump when different issuers trade. On 2026-07-31 it was 31.5bp, but the median of July's last five trading days was 36.6bp, close to the first five (37.3bp).</li>
+      <li>Do not subtract one from the other or run them together in one comparison.</li>
+    </ul>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="ko">
+    <h2>5. 시장 커브</h2>
+    <p>같은 날, 같은 등급 회사채의 수익률을 잔존기간별로 이은 선입니다. 국채 커브와 겹쳐 그리면 세로 간격이 그 등급의 만기별 신용 스프레드입니다.</p>
+    <div class="formula">시장 커브(날짜, 등급, 구간) = 중앙값( 그날 그 구간에서 체결된 그 등급 채권의 수익률 )</div>
+    <p><b>아직 이 사이트에는 시장 커브가 없습니다.</b> 그래서 다른 페이지의 "시장"을 만기별 커브로 읽으면 안 됩니다.</p>
+    <p><a href="../structure/">차환 리스크·등급 내 분산</a>의 "등급별 중앙값 곡선"도 시장 커브가 아닙니다. 잔존기간을 나누지 않고 등급마다 스프레드 중앙값을 하나씩 구해 등급 순서로 이은 선입니다.</p>
+    </div>
+    <div class="en">
+    <h2>5. Market curve</h2>
+    <p>The yields of corporate bonds with the same rating on the same day, joined along remaining maturity. Drawn over the KTB curve, the vertical gap is that rating's credit spread at each maturity.</p>
+    <div class="formula">Market curve(date, rating, bucket) = median( yields of bonds with that rating traded that day in that bucket )</div>
+    <p><b>This site does not have a market curve yet.</b> "Market" on the other pages should not be read as a curve by maturity.</p>
+    <p>The "rating-median curve" on <a href="../structure/">refinancing and dispersion</a> is not one either. It takes one median spread per rating, without splitting by maturity, and joins them in rating order.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="ko">
+    <h2>자료 출처</h2>
+    <ul>
+      <li>체결: 금융투자협회(KOFIA) 장외 채권 거래 자료.</li>
+      <li>호가: 금융투자협회 FreeSIS 최종호가수익률. 10개 증권사가 16종 채권의 수익률을 보고하면 상하 2개씩을 뺀 평균을 공시합니다 (<a href="https://www.heraldk.com/article/2026062517241380539" target="_blank" rel="noopener">헤럴드경제, 2026-06-25</a>).</li>
+      <li>7월 호가 스프레드 보도: <a href="https://en.edaily.co.kr/news/eda202608025023/" target="_blank" rel="noopener">이데일리, 2026-08-02</a>.</li>
+      <li>G-spread 정의: Fabozzi, <i>Bond Markets, Analysis and Strategies</i>.</li>
+    </ul>
+    </div>
+    <div class="en">
+    <h2>Sources</h2>
+    <ul>
+      <li>Trades: Korea Financial Investment Association (KOFIA) OTC bond trade data.</li>
+      <li>Quotes: KOFIA FreeSIS final quoted yields. Ten securities firms report yields on 16 bond types, and KOFIA publishes the average after dropping the two highest and two lowest (<a href="https://www.heraldk.com/article/2026062517241380539" target="_blank" rel="noopener">Herald Business, 2026-06-25, in Korean</a>).</li>
+      <li>July quoted-spread report: <a href="https://en.edaily.co.kr/news/eda202608025023/" target="_blank" rel="noopener">Edaily, 2026-08-02</a>.</li>
+      <li>G-spread definition: Fabozzi, <i>Bond Markets, Analysis and Strategies</i>.</li>
+    </ul>
+    </div>
+  </div>
+
+  <div style="text-align:center;border-top:1px solid #eee;padding-top:12px;font-size:12px">
+    <a href="https://sdykim.me/" style="color:#767676">sdykim.me</a> · Doyeon Kim
+  </div>
+</div>
+<script src="../monitor/data.js"></script>
+<script src="../market_data.js"></script>
+<script>
+(function () {
+  // Bucket ranges mirror TENOR_EDGES in build_issuers.py.
+  const BUCKETS = [
+    ['3M', '4.5개월 이하', 'up to 4.5 months'], ['6M', '4.5~9개월', '4.5 to 9 months'],
+    ['1Y', '9개월~1.5년', '9 months to 1.5 years'], ['2Y', '1.5~2.5년', '1.5 to 2.5 years'],
+    ['3Y', '2.5~4년', '2.5 to 4 years'], ['5Y', '4~7.5년', '4 to 7.5 years'],
+    ['10Y', '7.5~15년', '7.5 to 15 years'], ['20Y', '15~25년', '15 to 25 years'],
+    ['30Y', '25년 초과', 'over 25 years']];
+  const TXT = {
+    ko: { doc: '국채 커브와 시장 기준 정의 — 회사채 신용 스프레드 모니터', btn: 'EN',
+      ktbTitle: '국채 커브 (모니터 페이지와 같은 데이터)', bucket: '구간', range: '실제 잔존기간',
+      yld: '수익률 (%)', mktTitle: '호가 스프레드와 체결 시장 중앙값 (bp)',
+      traded: '체결 시장 중앙값', quoted: '호가 스프레드 (AA- 3년)', march: '2026년 3월',
+      empty: '차트 데이터를 불러오지 못했습니다. 아래 설명은 차트 없이도 읽을 수 있습니다.' },
+    en: { doc: 'KTB Curve and Market Benchmark Definitions — Corporate Bond Credit Spread Monitor', btn: '한',
+      ktbTitle: 'KTB curve (same data as the monitor page)', bucket: 'Bucket', range: 'Actual remaining maturity',
+      yld: 'Yield (%)', mktTitle: 'Quoted spread and traded market median (bp)',
+      traded: 'Traded market median', quoted: 'Quoted spread (AA- 3Y)', march: 'March 2026',
+      empty: 'The chart data could not be loaded. The text below does not depend on it.' }
+  };
+  let LANG = 'ko';
+  try { LANG = localStorage.getItem('bond-lang') || 'ko'; } catch (e) {}
+  const el = id => document.getElementById(id);
+  const iso = d => d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6);
+  const CURVE = ((window.DASHBOARD_DATA || {}).curve || {}).series || [];
+  const QUOTED = (window.MARKET || {}).spread || null;
+  let traded = null;      // {date: bp}, filled from analysis-index.json
+  let tradedDone = false; // true once that request has settled
+
+  function empty(id) {
+    el(id).style.height = 'auto';
+    el(id).innerHTML = '<div class="chart-empty">' + TXT[LANG].empty + '</div>';
+  }
+  function layout(extra) {
+    return Object.assign({ margin: { t: 10, r: 10, b: 40, l: 45 }, height: 320, hovermode: 'x unified',
+      legend: { orientation: 'h', x: 0, y: -0.18 }, font: { color: '#444', size: 12 } }, extra);
+  }
+  const CONFIG = { displayModeBar: false, responsive: true };
+
+  function drawKtb() {
+    const t = TXT[LANG], ordered = CURVE.slice().sort((a, b) => (b.latest ? 1 : 0) - (a.latest ? 1 : 0));
+    const at = (s, tenor) => { const p = s.points.find(q => q.tenor === tenor); return p ? p.yld : null; };
+    el('ktbTitle').textContent = t.ktbTitle;
+    el('ktbTable').innerHTML = '<tr><th>' + t.bucket + '</th><th>' + t.range + '</th>' +
+      ordered.map(s => '<th class="num">' + iso(s.date) + '</th>').join('') + '</tr>' +
+      BUCKETS.map(b => '<tr><td>' + b[0] + '</td><td>' + b[LANG === 'en' ? 2 : 1] + '</td>' +
+        ordered.map(s => { const v = at(s, b[0]); return '<td class="num">' + (v === null ? '–' : v.toFixed(3) + '%') + '</td>'; }).join('') +
+        '</tr>').join('');
+    if (typeof Plotly === 'undefined' || !CURVE.length) { empty('ktbChart'); return; }
+    Plotly.react('ktbChart', ordered.map(s => ({
+      x: BUCKETS.map(b => b[0]), y: BUCKETS.map(b => at(s, b[0])), name: iso(s.date), mode: 'lines+markers',
+      marker: { size: 8 }, hovertemplate: '%{y:.3f}%',
+      line: s.latest ? { width: 2, color: '#2563eb' } : { width: 2, color: '#888', dash: 'dot' }
+    })), layout({ yaxis: { title: t.yld, tickformat: '.1f', gridcolor: '#eee' }, xaxis: { type: 'category', showgrid: false } }), CONFIG);
+  }
+
+  function drawMarket() {
+    const t = TXT[LANG];
+    el('mktTitle').textContent = t.mktTitle;
+    if (typeof Plotly === 'undefined' || !QUOTED || (tradedDone && !traded)) { empty('mktChart'); return; }
+    if (!traded) return;
+    const x = QUOTED.dates.map(iso);
+    Plotly.react('mktChart', [
+      { x: x, y: QUOTED.aa_bp, name: t.quoted, mode: 'lines', line: { width: 2, color: '#c93a3e' }, hovertemplate: '%{y:.1f}bp' },
+      { x: x, y: QUOTED.dates.map(d => d in traded ? traded[d] : null), name: t.traded, mode: 'lines',
+        line: { width: 2, color: '#666', dash: 'dot' }, hovertemplate: '%{y:.1f}bp' }
+    ], layout({ yaxis: { title: 'bp', range: [0, 85], gridcolor: '#eee' }, xaxis: { showgrid: false, type: 'date' },
+      shapes: [{ type: 'rect', x0: '2026-03-01', x1: '2026-03-31', y0: 0, y1: 1, yref: 'paper',
+        fillcolor: '#f0d98c', opacity: 0.35, line: { width: 0 }, layer: 'below' }],
+      annotations: [{ x: '2026-03-16', y: 1, yref: 'paper', yanchor: 'top', text: t.march, showarrow: false, font: { size: 11, color: '#444' } }]
+    }), CONFIG);
+  }
+
+  function applyLang() {
+    document.body.classList.toggle('lang-en', LANG === 'en');
+    document.documentElement.lang = LANG === 'en' ? 'en' : 'ko';
+    el('langBtn').textContent = TXT[LANG].btn;
+    document.title = TXT[LANG].doc;
+    drawKtb();
+    drawMarket();
+  }
+  el('langBtn').addEventListener('click', () => {
+    LANG = LANG === 'en' ? 'ko' : 'en';
+    try { localStorage.setItem('bond-lang', LANG); } catch (e) {}
+    applyLang();
+  });
+  applyLang();
+  fetch('../analysis-index.json').then(r => r.json()).then(a => {
+    traded = {};
+    a.dates.forEach((d, i) => { traded[d] = a.groups.market[i]; });
+  }).catch(() => {}).then(() => { tradedDone = true; drawMarket(); });
+})();
+</script>
+<script>/*VIEWCOUNT*/(function(){try{fetch('https://abacus.jasoncameron.dev/hit/sdykim-bond-credit-monitor/curves',{keepalive:true}).catch(function(){});}catch(e){}})();</script>
+</body>
+</html>

@@ -104,6 +104,8 @@ for validation, never as a dashboard input.
 ├── build_bonds.py            # Corporate-group contagion helper
 ├── fetch_dart.py             # DART financials fetch
 ├── github_pages/             # Built site (main + sub-pages)
+│   └── curves/               # Definitions: KTB curve, traded market median,
+│                             #   quoted spread, market curve (hand-written)
 ├── backtest/                 # ECOS validation, backtests, benchmarks
 └── DASHBOARD_SPEC.md         # Dashboard specification
 ```

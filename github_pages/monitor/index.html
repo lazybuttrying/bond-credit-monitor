@@ -123,10 +123,14 @@
     try { lang = localStorage.getItem('bond-lang') || 'ko'; } catch (e) {}
     var foot = document.createElement('div');
     foot.className = 'site-foot';
-    var a = document.createElement('a');
-    a.href = '/bond-credit-monitor/concepts/';
-    a.textContent = lang === 'en' ? 'Credit concepts guide' : '신용평가 개념 가이드';
-    foot.appendChild(a);
+    [['concepts', '신용평가 개념 가이드', 'Credit concepts guide'],
+     ['curves', '국채 커브와 시장 기준 정의', 'KTB curve and market definitions']].forEach(function (l, i) {
+      if (i) foot.appendChild(document.createTextNode(' · '));
+      var a = document.createElement('a');
+      a.href = '/bond-credit-monitor/' + l[0] + '/';
+      a.textContent = lang === 'en' ? l[2] : l[1];
+      foot.appendChild(a);
+    });
     document.body.appendChild(foot);
   });
 })();
@@ -141,6 +145,7 @@
   <div class="card">
     <h2 data-i18n="curve">국채 수익률 곡선</h2>
     <div id="curve"></div>
+    <div class="note"><a href="../curves/" data-i18n="curve_def">국채 커브 정의와 구간 보기</a></div>
   </div>
 
   <div class="card">
@@ -197,6 +202,7 @@ const I18N = {
 ko: {
   title: "회사채 신용 스프레드 모니터",
   curve: "국채 수익률 곡선",
+  curve_def: "국채 커브 정의와 구간 보기",
   alerts: "확대 주의보",
   alerts_note: "최근 5거래일간 스프레드가 15bp 이상 벌어진 발행자. 시장이 해당 회사의 신용위험을 다시 가격하기 시작했다는 신호일 수 있음. (5일 이동중앙값 기준, 일 3건 이상 거래된 발행자만 집계)",
   table_title: "발행자 스프레드 (최신일 기준)",
@@ -259,6 +265,7 @@ ko: {
 en: {
   title: "Corporate Bond Credit Spread Monitor",
   curve: "KTB Yield Curve",
+  curve_def: "How the KTB curve is defined",
   alerts: "Widening Alerts",
   alerts_note: "Issuers whose spreads widened 15bp+ over 5 trading days. May signal the market repricing credit risk. (5-day rolling median, issuers with 3+ trades/day only)",
   table_title: "Issuer Spreads (Latest)",

@@ -108,10 +108,14 @@
     try { lang = localStorage.getItem('bond-lang') || 'ko'; } catch (e) {}
     var foot = document.createElement('div');
     foot.className = 'site-foot';
-    var a = document.createElement('a');
-    a.href = '/bond-credit-monitor/concepts/';
-    a.textContent = lang === 'en' ? 'Credit concepts guide' : '신용평가 개념 가이드';
-    foot.appendChild(a);
+    [['concepts', '신용평가 개념 가이드', 'Credit concepts guide'],
+     ['curves', '국채 커브와 시장 기준 정의', 'KTB curve and market definitions']].forEach(function (l, i) {
+      if (i) foot.appendChild(document.createTextNode(' · '));
+      var a = document.createElement('a');
+      a.href = '/bond-credit-monitor/' + l[0] + '/';
+      a.textContent = lang === 'en' ? l[2] : l[1];
+      foot.appendChild(a);
+    });
     document.body.appendChild(foot);
   });
 })();
