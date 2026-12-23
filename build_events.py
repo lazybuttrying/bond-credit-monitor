@@ -106,8 +106,10 @@ EVENTS = [
                 "https://m.korean-vibe.com/news/newsview.php?ncode=179528853429716",
                 "March bond issuance 19.54tn KRW"),
         ],
-        "verdict_qual": "수익률은 뛰었는데 스프레드는 전 그룹이 좁아졌다 (은행 23.8→11.4bp, 일반회사채 53.0→33.3bp). 국고가 더 뛰었다",
-        "verdict_en": "Yields jumped, but spreads narrowed in every group (banks 23.8→11.4bp, regular corporates 53.0→33.3bp). KTBs rose even more.",
+        "verdict_qual": "두 기준이 엇갈렸다. 체결 기준 스프레드는 은행 (25.8→12.8bp)과 일반회사채 (50.2→42.8bp) 모두 좁아졌지만, 호가 기준 AA- 3년 스프레드는 54.1→65.8bp로 벌어졌다. 신용 여건이 좋아졌다고 읽을 수 없다",
+        "verdict_en": "The two measures disagreed. Traded spreads narrowed for banks (25.8→12.8bp) and regular corporates (50.2→42.8bp), but the quoted AA- 3Y spread widened from 54.1bp to 65.8bp. This cannot be read as an improvement in credit.",
+        "note": "수치는 3월 전 20거래일 (1/28~2/27)과 3월 후 20거래일 (4/1~4/28)의 중앙값이다. 두 구간에서 각각 3일 이상 거래된 발행자 192곳 (전체 기간 거래일 30일 이상) 중 136곳이 좁아져, 체결 스프레드 축소는 거래 구성만 바뀐 결과가 아니다. 호가 기준은 금융투자협회 최종호가수익률의 회사채 AA- 3년에서 국고채 3년을 뺀 값이다.",
+        "note_en": "Figures are medians of the 20 trading days before March (Jan 28 to Feb 27) and the 20 after it (Apr 1 to Apr 28). Of 192 issuers that traded on at least three days in each window (and at least 30 days overall), 136 narrowed, so the traded narrowing is not only a change in who traded. The quoted measure is the KOFIA final quoted yield on AA- 3Y corporates minus the 3Y KTB.",
         "intraday": {
             "date": "20260323",
             "date_reason": "3월 중 국고채권 중앙 수익률이 전날보다 가장 크게 뛴 날 (3.559%에서 3.716%로 15.9bp 상승)",
@@ -666,12 +668,17 @@ def main():
             stats_en = (f"Median 20d before {pre}bp → 20d after {post}bp "
                         f"(event day {evt_val}bp)")
         elif ev["window"] == "month":
-            mar_vals = [series[d]["market"] for d in win
-                        if d.startswith(ev["month"])]
-            stats = (f"3월 한 달 시장 중앙값 {mar_vals[0]}bp → "
-                     f"{mar_vals[-1]}bp")
-            stats_en = (f"Market median through March {mar_vals[0]}bp → "
-                        f"{mar_vals[-1]}bp")
+            # 20-day medians on each side, like the other cards: the first
+            # and last day of the month are single, noisy observations.
+            mdays = [d for d in dates if d.startswith(ev["month"])]
+            c0, c1 = idx[mdays[0]], idx[mdays[-1]]
+            pre = median([series[d]["market"] for d in dates[max(0, c0 - 20):c0]])
+            post = median([series[d]["market"] for d in dates[c1 + 1:c1 + 21]])
+            mid = median([series[d]["market"] for d in mdays])
+            stats = (f"3월 전 20일 시장 중앙값 {pre}bp → 3월 후 20일 {post}bp "
+                     f"(3월 중 {mid}bp)")
+            stats_en = (f"Market median, 20d before March {pre}bp → "
+                        f"20d after {post}bp (during March {mid}bp)")
         elif ev["window"] == "pre":
             pre = median([series[d]["market"] for d in dates[-20:]])
             stats = (f"사건 전 20일 시장 중앙값 {pre}bp "
