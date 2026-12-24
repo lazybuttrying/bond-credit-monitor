@@ -141,8 +141,22 @@ python build_html.py --github
 ```
 
 The events builder caches its daily series in
-`github_pages/monthly/daily_series_v2.json`, so verdict-only edits
-rebuild instantly without another full Parquet pass.
+`github_pages/monthly/daily_series_v3.json`. To rebuild only the event
+cards after a text edit, without the Parquet files:
+
+```sh
+python build_events.py --from-cache
+python test_build_events.py
+```
+
+Spread figures in the card texts are placeholders filled from the series,
+and each card's `expect` states what its sentence claims. The build stops
+when the data no longer supports a claim.
+
+In the committed cache, the 11 days from 2026-11-12 to 2026-11-26 were
+taken from the live site's published payloads and have no REIT,
+construction or real-estate values. A full build with the Parquet files
+recomputes them.
 
 ## Services
 
