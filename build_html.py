@@ -197,16 +197,16 @@ ko: {
   meta: (a, b, n, u, upd) => `데이터: ${a} ~ ${b} (${n}거래일) · 유니버스 ${u}개 발행자 · 업데이트 ${upd}`,
   updated: "업데이트",
   method_title: "스프레드 계산식",
-  method_body: `1. 스프레드(bp) = (채권 수익률 − 동일 만기 국고채 수익률) × 100<br>
-&ensp;&ensp;— Fabozzi 『Bond Markets, Analysis and Strategies』의 credit spread / G-spread 정의<br>
-2. 만기 버킷 매칭: 3M / 6M / 1Y / 2Y / 3Y / 5Y / 10Y / 20Y / 30Y<br>
-&ensp;&ensp;— 동일 만기 국채 대비 스프레드(G-spread) 개념<br>
-3. 발행자-일별 스프레드 = Σ(버킷별 스프레드 × 버킷 거래대금) / Σ(버킷 거래대금)<br>
-&ensp;&ensp;— FINRA TRACE의 거래량 가중 집계 방식<br>
-4. 단기 = 잔존기간 1년 이하 / 장기 = 1년 초과<br>
-&ensp;&ensp;— BIS의 money market 정의 (1년 이하 단기자금시장)<br>
-5. 단기 스프레드 급등 = 유동성 경색 신호 / 장기 스프레드 확대 = 펀더멘털 우려<br>
-&ensp;&ensp;— Duffie &amp; Singleton 『Credit Risk』의 스프레드 기간구조 해석`,
+  method_body: `1. 거래별 스프레드(bp) = (채권 수익률 − 같은 날, 같은 잔존기간 구간의 국고채 수익률 중앙값) × 100<br>
+2. 잔존기간 구간: 3M / 6M / 1Y / 2Y / 3Y / 5Y / 10Y / 20Y / 30Y<br>
+3. 발행자-일별 스프레드 = Σ(구간별 스프레드 중앙값 × 구간 거래대금) / Σ(구간 거래대금)<br>
+4. 하루 3건 미만 거래된 발행자는 그날 제외<br>
+5. 발행자가 거래된 최근 5일의 이동중앙값으로 평활화<br>
+6. 동급대비(bp) = 평활 스프레드 − 같은 신용등급 발행자들의 당일 중앙값<br>
+7. 5일변화, 20일변화 = 평활 스프레드 − 그 발행자가 거래된 날 기준 5일 전, 20일 전 값<br>
+8. 단기 = 3M, 6M, 1Y 구간 (잔존 1.5년 이하), 장기 = 2Y 이상 구간. 각각 3번처럼 계산하고, <a href="/bond-credit-monitor/trends/">산업별 전체 추이</a>에 20일 이동중앙값으로 표시<br>
+&ensp;&ensp;— 단기 급등은 유동성 경색, 장기 확대는 펀더멘털 우려의 신호로 해석<br>
+참고: Fabozzi 『Bond Markets, Analysis and Strategies』(G-spread, 여기서는 만기 보간 대신 구간 중앙값 사용), FINRA TRACE(거래량 가중 집계), BIS(money market 만기 구분), Duffie &amp; Singleton 『Credit Risk』(스프레드 기간구조 해석)`,
 },
 en: {
   title: "Corporate Bond Credit Spread Monitor",
@@ -260,16 +260,16 @@ en: {
   meta: (a, b, n, u, upd) => `Data: ${a} – ${b} (${n} trading days) · ${u}-issuer universe · Updated ${upd}`,
   updated: "Updated",
   method_title: "Spread Formula",
-  method_body: `1. Spread (bp) = (bond yield − same-maturity KTB yield) × 100<br>
-&ensp;&ensp;— Fabozzi <i>Bond Markets, Analysis and Strategies</i>: credit spread / G-spread definition<br>
-2. Tenor-bucket matching: 3M / 6M / 1Y / 2Y / 3Y / 5Y / 10Y / 20Y / 30Y<br>
-&ensp;&ensp;— G-spread concept (spread over same-maturity government bond)<br>
-3. Issuer-day spread = Σ(bucket spread × bucket traded amount) / Σ(bucket amount)<br>
-&ensp;&ensp;— FINRA TRACE volume-weighted aggregation<br>
-4. Short = remaining maturity ≤ 1Y / Long = &gt; 1Y<br>
-&ensp;&ensp;— BIS money market definition (short-term funding market ≤ 1 year)<br>
-5. Short-term spread spike = liquidity stress signal / long-term widening = fundamental concern<br>
-&ensp;&ensp;— Duffie &amp; Singleton <i>Credit Risk</i>: term-structure interpretation of spreads`,
+  method_body: `1. Trade spread (bp) = (bond yield − median KTB yield for the same day and maturity bucket) × 100<br>
+2. Maturity buckets: 3M / 6M / 1Y / 2Y / 3Y / 5Y / 10Y / 20Y / 30Y<br>
+3. Issuer-day spread = Σ(median bucket spread × bucket traded amount) / Σ(bucket traded amount)<br>
+4. Issuers with fewer than 3 trades are excluded for that day<br>
+5. Smoothed with a rolling median of the issuer's last 5 days with trades<br>
+6. vs Peer (bp) = smoothed spread − that day's median across issuers with the same rating<br>
+7. 5d and 20d change = smoothed spread − its value 5 or 20 days earlier, counting only days the issuer traded<br>
+8. Short = 3M, 6M and 1Y buckets (up to 1.5 years remaining), Long = 2Y and longer. Each is calculated as in step 3 and shown on <a href="/bond-credit-monitor/trends/">All trends by industry</a> as a 20-day rolling median<br>
+&ensp;&ensp;— A short-end spike is read as a liquidity stress signal, long-end widening as a fundamental concern<br>
+References: Fabozzi <i>Bond Markets, Analysis and Strategies</i> (G-spread; this site uses bucket medians instead of interpolating maturities), FINRA TRACE (volume-weighted aggregation), BIS (money market maturity cut-off), Duffie &amp; Singleton <i>Credit Risk</i> (term structure of spreads)`,
 }
 };
 const IND_EN = {
@@ -514,16 +514,7 @@ _rerender.push(renderRating);
 <div class="card">
 <details>
 <summary style="cursor:pointer;font-weight:600" data-i18n="method_title">스프레드 계산식</summary>
-<div class="note" style="margin-top:8px;line-height:1.8" data-i18n-html="method_body">
-1. 개별 거래 스프레드(bp) = (채권 수익률 − 동일 잔존기간 버킷의 국고채 수익률 중간값) × 100<br>
-2. 잔존기간 버킷: 3M / 6M / 1Y / 2Y / 3Y / 5Y / 10Y / 20Y / 30Y (잔존기간은 YYMMDD 형식)<br>
-3. 발행자-일별 스프레드 = Σ(버킷별 중간 스프레드 × 버킷 거래대금) / Σ(버킷 거래대금) — 거래대금 가중평균<br>
-4. 일 3건 미만 거래된 발행자-일은 제외<br>
-5. 5거래일 이동중앙값으로 평활화<br>
-6. 동급대비(bp) = 자사 스프레드 − 동일 신용등급 발행자들의 당일 중간값<br>
-7. 5일변화 = 평활 스프레드 − 5거래일 전 값 / 20일변화 = 20거래일 전 값 대비<br>
-8. 단기 = 잔존기간 1년 이하 버킷만으로 3번 계산 / 장기 = 1년 초과 버킷만으로 계산
-</div>
+<div class="note" style="margin-top:8px;line-height:1.8" data-i18n-html="method_body"></div>
 </details>
 </div>
 <div class="note" style="text-align:center;border-top:1px solid #eee;padding-top:12px">
