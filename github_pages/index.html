@@ -81,6 +81,53 @@
                 min-height: 18px; text-align: center; }
   .req-status.ok { color: #15803d; font-weight: 600; }
   .req-status.err { color: #b91c1c; font-weight: 600; }
+  /* Check steps: a numbered badge per step, colored by state, with a
+     connector that fills green as steps finish. Waiting is gray, running is
+     blue with a spinning ring, done is green with a pop, failed is red with a
+     shake. --d staggers steps that change in the same update. */
+  .req-steps { list-style: none; margin: 12px auto 0; padding: 0; max-width: 360px;
+               font-size: 13px; color: #6b7280; text-align: left; counter-reset: reqstep; }
+  .req-steps li { position: relative; display: flex; align-items: center; gap: 10px;
+                  padding: 6px 10px; border-radius: 8px; counter-increment: reqstep;
+                  line-height: 20px; color: #6b7280;
+                  transition: color .3s, background-color .3s; }
+  .req-steps li:not(:last-child)::after {
+    content: ''; position: absolute; left: 19px; width: 2px; z-index: 1;
+    top: calc(50% + 10px); bottom: -6px; border-radius: 1px;
+    background: #e2e8f0 linear-gradient(#16a34a, #16a34a) no-repeat top / 100% 0; }
+  .req-steps .dot { position: relative; flex: none; width: 20px; height: 20px;
+                    box-sizing: border-box; border: 2px solid #cbd5e1; border-radius: 50%;
+                    background: #f1f5f9; color: #64748b; font-size: 11px; font-weight: 700;
+                    line-height: 16px; text-align: center;
+                    transition: background-color .3s, border-color .3s, color .3s; }
+  .req-steps .dot::after { content: counter(reqstep); }
+  .req-steps li.running { color: #1d4ed8; font-weight: 600; background: #eff6ff;
+                          animation: req-glow 1.6s ease-in-out infinite; }
+  .req-steps li.running .dot { border-color: #2563eb; background: #dbeafe; color: #1d4ed8; }
+  .req-steps li.running .dot::before {
+    content: ''; position: absolute; top: -7px; left: -7px; right: -7px; bottom: -7px;
+    border: 2px solid transparent; border-top-color: #2563eb; border-radius: 50%;
+    animation: ana-spin .9s linear infinite; }
+  .req-steps li.done { color: #15803d; }
+  .req-steps li.done .dot { border-color: #16a34a; background: #16a34a; color: #fff;
+    animation: req-pop .4s cubic-bezier(.34, 1.56, .64, 1) var(--d, 0ms) backwards; }
+  .req-steps li.done .dot::after { content: '\2713'; }
+  .req-steps li.done::after { animation: req-line .35s ease-out calc(var(--d, 0ms) + .25s) forwards; }
+  .req-steps li.failed { color: #b91c1c; font-weight: 600; background: #fef2f2; }
+  .req-steps li.failed .dot { border-color: #dc2626; background: #dc2626; color: #fff;
+    animation: req-shake .45s ease-in-out var(--d, 0ms) both; }
+  .req-steps li.failed .dot::after { content: '\2717'; }
+  @keyframes req-pop { from { transform: scale(.4); } to { transform: scale(1); } }
+  @keyframes req-line { to { background-size: 100% 100%; } }
+  @keyframes req-glow { 50% { background-color: #dbeafe; } }
+  @keyframes req-shake { 0%, 100% { transform: translateX(0); }
+                         20%, 60% { transform: translateX(-3px); }
+                         40%, 80% { transform: translateX(3px); } }
+  @media (prefers-reduced-motion: reduce) {
+    .req-steps li, .req-steps .dot, .req-steps .dot::before, .req-steps li::after {
+      animation: none !important; transition: none !important; }
+    .req-steps li.done::after { background-size: 100% 100%; }
+  }
   .ana-status { max-width: 560px; margin: 14px auto 0; display: flex;
                 align-items: center; justify-content: center; gap: 10px;
                 background: #eff6ff; border: 1px solid #93c5fd;
@@ -216,6 +263,7 @@
         <input type="text" id="reqNote" placeholder="남길 말 (선택)" autocomplete="off">
         <div class="req-send-row"><button class="reg-btn" id="reqSend" type="button" data-i18n="req_send_btn">요청 보내기</button></div>
         <div class="req-status" id="reqStatus"></div>
+      <ol class="req-steps" id="reqSteps" hidden></ol>
       </div>
     </div>
     <div class="method" id="methodPanel" style="display:none">
@@ -350,6 +398,12 @@ ko: {
   req_sending: "보내는 중입니다",
   req_done: "요청이 접수됐습니다. 확인 후 등록됩니다.",
   req_checking: "회사채 여부를 확인 중입니다. 잠시만 기다려 주세요.",
+  step_read: "기사 읽기",
+  step_date: "기사 날짜 확인",
+  step_offshore: "국내 발행 여부 확인",
+  step_corp: "회사채 발행자 확인",
+  step_build: "전후 20일 수치 계산",
+  step_dup: "중복 등록 확인",
   req_not_registrable: "이 기사는 등록할 수 없습니다.",
   req_fail: "보내지 못했습니다. 링크를 확인하고 다시 시도해 주세요.",
   req_need_link: "기사 링크를 먼저 넣어 주세요.",
@@ -434,6 +488,12 @@ en: {
   req_sending: "Sending",
   req_done: "Your request was received. It will be registered after a check.",
   req_checking: "Checking whether this is a corporate bond article. Please wait a moment.",
+  step_read: "Reading the article",
+  step_date: "Finding the article date",
+  step_offshore: "Checking it is a domestic issue",
+  step_corp: "Looking for a corporate bond issuer",
+  step_build: "Computing the 20-day before and after figures",
+  step_dup: "Checking for duplicates",
   req_not_registrable: "This article cannot be registered.",
   req_fail: "Could not send. Check the link and try again.",
   req_need_link: "Paste the article link first.",
@@ -652,21 +712,90 @@ function setReqStatus(text, cls) {
   st.textContent = text;
   st.className = 'req-status' + (cls ? ' ' + cls : '');
 }
+const REQ_STEPS = ['read', 'date', 'offshore', 'corp', 'build', 'dup'];
+// The check runs these steps in this order. A rejection reason belongs to
+// exactly one of them, so a rejection also tells which steps had passed.
+const REASON_STEP = {
+  stage_http: 'read', stage_empty: 'read', stage_blocked: 'read', stage_network: 'read',
+  no_date: 'date', out_range: 'date',
+  offshore: 'offshore', not_corp: 'corp', duplicate: 'dup',
+};
+const STEP_STATES = ['waiting', 'running', 'done', 'failed'];
+// states: {step: 'waiting'|'running'|'done'|'failed'}. A step with no state is
+// shown neutral (the page does not know). null hides the list.
+// The list is updated in place: only a step whose state changed gets a new
+// class, so the 4 s polling does not replay the animation of finished steps.
+// Steps that change in the same update start 160 ms apart (--d).
+function showSteps(states) {
+  const ol = document.getElementById('reqSteps');
+  if (!states) { ol.hidden = true; ol.innerHTML = ''; return; }
+  if (ol.children.length !== REQ_STEPS.length) {
+    ol.innerHTML = '';
+    REQ_STEPS.forEach(() => {
+      const li = document.createElement('li');
+      const dot = document.createElement('span');
+      dot.className = 'dot';
+      const lbl = document.createElement('span');
+      lbl.className = 'lbl';
+      li.appendChild(dot);
+      li.appendChild(lbl);
+      ol.appendChild(li);
+    });
+  }
+  ol.hidden = false;
+  let order = 0;
+  REQ_STEPS.forEach((id, i) => {
+    const li = ol.children[i];
+    li.lastChild.textContent = t('step_' + id);
+    const st = STEP_STATES.indexOf(states[id]) >= 0 ? states[id] : '';
+    if (li.dataset.state !== st) {
+      li.dataset.state = st;
+      li.className = st;
+      li.style.setProperty('--d', (order++ * 160) + 'ms');
+    }
+  });
+}
+// Progress comes from outside the page, so only known steps and states pass.
+function stepStatesFrom(progress) {
+  const out = {};
+  if (!progress || !Array.isArray(progress.steps)) return out;
+  progress.steps.forEach(s => {
+    if (s && REQ_STEPS.indexOf(s.id) >= 0 && STEP_STATES.indexOf(s.state) >= 0) out[s.id] = s.state;
+  });
+  return out;
+}
 function pollVerdict(key, tries) {
-  if (tries <= 0) { setReqStatus(t('req_done'), 'ok'); return; }
+  if (tries <= 0) { showSteps(null); setReqStatus(t('req_done'), 'ok'); return; }
   fetch('api/request-status?key=' + encodeURIComponent(key))
     .then(r => r.json())
     .then(v => {
-      if (!v.ok) { setReqStatus(t('req_done'), 'ok'); return; }
-      if (v.status === 'accepted') { setReqStatus(t('req_done'), 'ok'); return; }
+      if (!v.ok) { showSteps(null); setReqStatus(t('req_done'), 'ok'); return; }
+      if (v.status === 'accepted') {
+        const all = {};
+        REQ_STEPS.forEach(id => { all[id] = 'done'; });
+        showSteps(all);
+        setReqStatus(t('req_done'), 'ok');
+        return;
+      }
       if (v.status === 'rejected') {
+        const at = REQ_STEPS.indexOf(REASON_STEP[v.reason]);
+        if (at >= 0) {
+          const ss = {};
+          REQ_STEPS.forEach((id, i) => { ss[id] = i < at ? 'done' : (i === at ? 'failed' : 'waiting'); });
+          showSteps(ss);
+        } else showSteps(null);
         const reason = LANG === 'en' ? (v.reason_en || v.reason_ko) : (v.reason_ko || v.reason_en);
         setReqStatus(t('req_not_registrable') + (reason ? ' ' + reason : ''), 'err');
         return;
       }
-      setTimeout(() => pollVerdict(key, tries - 1), 10000);
+      const ss = stepStatesFrom(v.progress);
+      showSteps(ss);
+      const running = REQ_STEPS.findIndex(id => ss[id] === 'running');
+      const n = running >= 0 ? running + 1 : REQ_STEPS.filter(id => ss[id] === 'done').length;
+      setReqStatus(t('req_checking') + (n > 0 ? ' (' + n + '/' + REQ_STEPS.length + ')' : ''), '');
+      setTimeout(() => pollVerdict(key, tries - 1), 4000);
     })
-    .catch(() => { setReqStatus(t('req_done'), 'ok'); });
+    .catch(() => { showSteps(null); setReqStatus(t('req_done'), 'ok'); });
 }
 async function sendRequest() {
   const link = document.getElementById('reqLink').value.trim();
@@ -680,6 +809,7 @@ async function sendRequest() {
     setReqStatus(t('req_need_email'), 'err');
     return;
   }
+  showSteps(null);
   setReqStatus(t('req_sending'), '');
   try {
     const r = await fetch('api/request-event', {
@@ -689,8 +819,9 @@ async function sendRequest() {
     });
     const data = await r.json();
     if (data.ok && data.key) {
+      showSteps({});
       setReqStatus(t('req_checking'), '');
-      pollVerdict(data.key, 30);
+      pollVerdict(data.key, 75);
     } else if (data.ok) setReqStatus(t('req_done'), 'ok');
     else setReqStatus(t('req_fail'), 'err');
   } catch (e) {
@@ -1147,7 +1278,7 @@ const ANA_STR = {
     no_date: "기사에서 날짜를 찾지 못해 분석할 수 없습니다.",
     offshore: "해외에서 발행한 채권이라 국내 체결 데이터에 흔적이 남지 않습니다. 이 모니터는 국내 회사채 체결만 다룹니다.",
     not_corp: "회사채 사건으로 읽히지 않습니다. 기사에서 국내 회사채 발행자를 찾지 못했고 회사채 관련 표현도 없었습니다. 이 페이지는 회사채 사건만 다룹니다.",
-    out_range: "데이터 범위 밖의 기사입니다. 체결 데이터는 2024년 4월부터 있어 그 이전 기사는 읽을 수 없습니다.",
+    out_range: "데이터 범위 밖의 기사입니다. 기사 작성일이 체결 데이터 범위({start} ~ {end})에 없어 분석할 수 없습니다.",
     note: "자동 분석 카드입니다. 기사를 읽어 날짜와 발행자를 추정했고, 판정은 사람이 쓴 문장이 아니라 전후 20일 중앙값 수치로 자동 생성했습니다.",
     group_only: "기사에서 특정 발행자를 찾지 못해 시장 전체로 읽었습니다.",
     narrowed: "좁아졌습니다", widened: "넓어졌습니다", flat: "거의 그대로였습니다",
@@ -1176,7 +1307,7 @@ const ANA_STR = {
     no_date: "No date could be found in the article, so it cannot be analyzed.",
     offshore: "This bond was issued offshore, so it leaves no trace in domestic trade data. This monitor covers domestic corporate bond trades only.",
     not_corp: "This does not read as a corporate bond event. No domestic corporate bond issuer was found in the article, and there was no corporate bond wording either. This page covers corporate bond events only.",
-    out_range: "This article is outside the data range. Trade data starts in April 2024, so earlier articles cannot be read.",
+    out_range: "This article is outside the data range. Its publication date is not within the trade data range ({start} to {end}), so it cannot be analyzed.",
     note: "This is an automatic analysis card. The date and issuer were extracted from the article, and the verdict is generated from 20-day median figures, not hand-written.",
     group_only: "No specific issuer was found in the article, so this is read at the whole-market level.",
     narrowed: "narrowed", widened: "widened", flat: "barely moved",
@@ -1358,7 +1489,11 @@ function buildAnalyzed(parsed, url, outlet) {
   const d = parsed.dateStr;
   const head = parsed.title + '\n' + parsed.body.slice(0, 2000);
   if (!d) return { rejected: 'no_date', reasonKo: ANA_STR.ko.no_date, reasonEn: ANA_STR.en.no_date };
-  if (d < dates[0]) return { rejected: 'out_range', reasonKo: ANA_STR.ko.out_range, reasonEn: ANA_STR.en.out_range };
+  // Supported period is judged on the article's own date against the trade data span, not today's date.
+  if (d < dates[0] || d > dates[dates.length - 1]) {
+    const rng = s => s.replace('{start}', anaFmt(dates[0])).replace('{end}', anaFmt(dates[dates.length - 1]));
+    return { rejected: 'out_range', reasonKo: rng(ANA_STR.ko.out_range), reasonEn: rng(ANA_STR.en.out_range) };
+  }
   if (/(달러채|해외\s*공모채|외화채|달러\s*표시|글로벌\s*공모채)/.test(head)) {
     return { rejected: 'offshore', reasonKo: ANA_STR.ko.offshore, reasonEn: ANA_STR.en.offshore };
   }
