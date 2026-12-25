@@ -107,6 +107,20 @@
   .verdict { font-size: 15px; font-weight: 700; margin: 12px 0 4px; line-height: 1.6; }
   .chart-title { font-size: 15px; margin: 18px 0 4px; }
   .chart-desc { font-size: 13px; color: #666; line-height: 1.6; margin-bottom: 8px; }
+  .rep-h { font-size: 15px; margin: 18px 0 8px; }
+  .rep-tl { list-style: none; margin: 0; padding: 0; font-size: 14px; line-height: 1.7; }
+  .rep-tl li { display: flex; gap: 12px; padding: 4px 0; }
+  .rep-tl time { flex: none; white-space: nowrap; color: #666; font-variant-numeric: tabular-nums; }
+  .rep-tl a { font-size: 12.5px; white-space: nowrap; }
+  .rep-scroll { overflow-x: auto; }
+  .rep-t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .rep-t th, .rep-t td { padding: 7px 14px 7px 0; text-align: left; vertical-align: top;
+                         border-bottom: 1px solid #eee; white-space: nowrap; }
+  .rep-t th { color: #666; font-weight: 600; }
+  .rep-t td small { display: block; color: #666; font-size: 12px; white-space: normal; }
+  .rep-t .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .rep-t .hi { font-weight: 700; }
+  .rep-l { font-size: 14px; line-height: 1.7; margin: 0; padding-left: 20px; }
   .src-title { font-size: 15px; margin: 18px 0 8px; }
   .sources { font-size: 14px; line-height: 2.0; margin: 0; padding-left: 20px; }
   .sources .meta { color: #888; font-size: 12.5px; }
@@ -181,7 +195,8 @@
       <p data-i18n="m7_d">사건일 T는 빼고, 앞 20거래일과 뒤 20거래일의 하루 값에서 각각 중앙값을 구합니다. 카드에 적힌 "전 20일"과 "후 20일"이 이 값입니다.</p>
       <div class="m-f"><math display="block"><mrow><msup><mi>M</mi><mtext>pre</mtext></msup><mo>=</mo><mi mathvariant="normal">median</mi><mo>(</mo><msub><mi>M</mi><mrow><mi>T</mi><mo>−</mo><mn>20</mn></mrow></msub><mo>,</mo><mo>…</mo><mo>,</mo><msub><mi>M</mi><mrow><mi>T</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>)</mo></mrow></math></div><div class="m-f"><math display="block"><mrow><msup><mi>M</mi><mtext>post</mtext></msup><mo>=</mo><mi mathvariant="normal">median</mi><mo>(</mo><msub><mi>M</mi><mrow><mi>T</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>,</mo><mo>…</mo><mo>,</mo><msub><mi>M</mi><mrow><mi>T</mi><mo>+</mo><mn>20</mn></mrow></msub><mo>)</mo></mrow></math></div>
       <p class="m-ex" data-i18n="m7_e">실제 값: 4/27 JR글로벌리츠 부도 카드의 시장 중앙값은 33.5bp에서 31.9bp가 됐습니다.</p>
-      <p class="m-ex" data-i18n="m7_n">하루가 아닌 기간을 다루는 카드는 구간만 다릅니다. 3월 오일쇼크는 3월의 앞뒤 20거래일을, 7/16 인상 ~ 9/15 고점은 차트 구간의 처음과 마지막 20거래일을 비교합니다. 사건 후 데이터가 없는 카드는 앞 20일만 보여줍니다.</p>
+      <p data-i18n="m7_u">변화가 컸는지는 같은 비교를 데이터의 모든 날에 해 본 결과와 견줍니다. 변화가 이 값 이상인 날이 10% 이하일 때만 평소보다 큰 변화로 봅니다.</p>
+      <p class="m-ex" data-i18n="m7_n">하루가 아닌 기간을 다루는 카드 (3월 오일쇼크, 7/16 인상 ~ 9/15 고점)는 기간이 시작되기 전 20거래일과 끝난 뒤 20거래일을 비교합니다. 사건 후 20일이 아직 쌓이지 않은 카드는 쌓인 날수를 함께 적습니다.</p>
     </div>
     <div class="ana-status" id="anaStatus" style="display:none"><span class="spin"></span><span id="anaStatusText"></span></div>
     <div class="past-label" data-i18n="past_label">이전 사건</div>
@@ -193,8 +208,9 @@
     <ul class="topic" id="topicList"></ul>
     <div class="verdict" id="verdictLine"></div>
     <div class="stats" id="statsLine"></div>
+    <div id="reportTop"></div>
     <h3 class="chart-title" id="chartTitle">차트: 동일 잔존기간 국고채를 기준으로 한 상업은행채와 일반회사채 스프레드 (bp)</h3>
-    <div class="chart-desc" id="chartDesc">스프레드는 각 채권의 수익률에서 같은 날짜와 같은 잔존기간 구간에 속한 국고채 수익률 중앙값을 뺀 값이다. 검은 가로선은 국고채 기준인 0bp다. 점선은 시장 전체 중앙값이고 빨간 점선은 기준금리 인상일이다. 선이 끊긴 구간은 해당 그룹 거래가 없어 중앙값을 못 구한 날이다.</div>
+    <div class="chart-desc" id="chartDesc">스프레드는 각 채권의 수익률에서 같은 날짜와 같은 잔존기간 구간에 속한 국고채 수익률 중앙값을 뺀 값이다. 검은 가로선은 국고채 기준인 0bp다. 회색 점선은 시장 전체 중앙값이고 세로 점선은 사건일이나 기준금리 인상일이다. 선이 끊긴 구간은 해당 그룹 거래가 없어 중앙값을 못 구한 날이다.</div>
     <div class="chart-desc"><a href="/bond-credit-monitor/curves/" data-i18n="def_link">국채 기준과 시장 중앙값의 정의 보기</a> · <a href="#method" data-i18n="method_link">산출 과정과 수식 보기</a></div>
     <div id="chart"></div>
     <div id="extraWrap" style="display:none">
@@ -211,6 +227,7 @@
       <div id="intraHour"></div>
       <div class="note" id="intraNote" style="display:none"></div>
     </div>
+    <div id="reportBottom"></div>
     <div class="note" id="noteLine" style="display:none"></div>
     <h3 class="src-title" data-i18n="sources_title">인용 기사</h3>
     <ul class="sources" id="srcList"></ul>
@@ -268,7 +285,8 @@ ko: {
   m7_t: "7. 사건 전후 비교",
   m7_d: "사건일 T는 빼고, 앞 20거래일과 뒤 20거래일의 하루 값에서 각각 중앙값을 구합니다. 카드에 적힌 \"전 20일\"과 \"후 20일\"이 이 값입니다.",
   m7_e: "실제 값: 4/27 JR글로벌리츠 부도 카드의 시장 중앙값은 33.5bp에서 31.9bp가 됐습니다.",
-  m7_n: "하루가 아닌 기간을 다루는 카드는 구간만 다릅니다. 3월 오일쇼크는 3월의 앞뒤 20거래일을, 7/16 인상 ~ 9/15 고점은 차트 구간의 처음과 마지막 20거래일을 비교합니다. 사건 후 데이터가 없는 카드는 앞 20일만 보여줍니다.",
+  m7_u: "변화가 컸는지는 같은 비교를 데이터의 모든 날에 해 본 결과와 견줍니다. 변화가 이 값 이상인 날이 10% 이하일 때만 평소보다 큰 변화로 봅니다.",
+  m7_n: "하루가 아닌 기간을 다루는 카드 (3월 오일쇼크, 7/16 인상 ~ 9/15 고점)는 기간이 시작되기 전 20거래일과 끝난 뒤 20거래일을 비교합니다. 사건 후 20일이 아직 쌓이지 않은 카드는 쌓인 날수를 함께 적습니다.",
   req_note: "링크와 이메일을 넣고 보내기를 누르면 요청이 접수됩니다. 확인 후 등록됩니다.",
   req_link_ph: "기사 링크",
   req_email_ph: "이메일",
@@ -292,7 +310,7 @@ ko: {
   event_loading: "사건 데이터를 불러오는 중입니다",
   event_load_fail: "사건 데이터를 불러오지 못했습니다. 연결을 확인한 뒤 다시 눌러 주세요.",
   chart_title: "차트: 동일 잔존기간 국고채를 기준으로 한 상업은행채와 일반회사채 스프레드 (bp)",
-  chart_desc: "스프레드는 각 채권의 수익률에서 같은 날짜와 같은 잔존기간 구간에 속한 국고채 수익률 중앙값을 뺀 값이다. 검은 가로선은 국고채 기준인 0bp다. 점선은 시장 전체 중앙값이고 빨간 점선은 기준금리 인상일이다. 선이 끊긴 구간은 해당 그룹 거래가 없어 중앙값을 못 구한 날이다.",
+  chart_desc: "스프레드는 각 채권의 수익률에서 같은 날짜와 같은 잔존기간 구간에 속한 국고채 수익률 중앙값을 뺀 값이다. 검은 가로선은 국고채 기준인 0bp다. 회색 점선은 시장 전체 중앙값이고 세로 점선은 사건일이나 기준금리 인상일이다. 선이 끊긴 구간은 해당 그룹 거래가 없어 중앙값을 못 구한 날이다.",
   benchmark_label: "국고채 기준 0bp",
   def_link: "국채 기준과 시장 중앙값의 정의 보기",
   lang_btn: "EN",
@@ -300,15 +318,22 @@ ko: {
   nav_structure: "차환 리스크·등급 내 분산", nav_divergence: "신용-주식 괴리", nav_insurance: "보험사 투자자 흐름",
   nav_monthly: "사건별 시장 반응", nav_intraday: "장중 체결 흐름",
   group: { market: "시장 중앙값 (점선)", ktb: "국고채", bank: "상업은행채", corp: "일반회사채" },
-  extra: { market: "시장 중앙값 (점선)", reit: "타리츠", construct: "건설업", estate: "부동산업", sll: "SLL중앙", sbs: "SBS", cb: "중앙일보", policy: "정책금융채" },
+  extra: { market: "시장 중앙값 (점선)", reit: "타리츠", construct: "건설업", estate: "부동산업", sll: "SLL중앙", sbs: "SBS", cb: "중앙일보", policy: "정책금융채", jr: "JR글로벌리츠", jtbc: "JTBC", sllc: "SLL중앙", ilbo: "중앙일보" },
+  rep_timeline: "전개 순서", rep_source: "근거", rep_parties: "당사자", rep_spread: "다른 채권으로 번졌나",
+  rep_limits: "이 카드로 알 수 없는 것", rep_watch: "앞으로 볼 것",
+  rep_p_cols: ["회사", "사건 때 상태", "사건 전 마지막 스프레드", "사건 전 마지막 체결", "공모 회사채"],
+  rep_p_note: "공모 회사채 규모는 언론 보도 기준이다.",
+  rep_s_cols: ["그룹", "전 20일", "후 20일", "변화", "평소에도 이만큼 움직인 비율"],
+  rep_s_note: "비율은 사건과 상관없이 데이터의 모든 날에 같은 비교를 했을 때, 변화가 이 값 이상이었던 경우의 비율이다. 10% 이하면 평소보다 큰 변화로 본다. 괄호는 값이 있는 날수다.",
+  rep_few: "거래 부족", rep_unusual: "평소보다 큼", rep_span: (a, b) => a + " ~ " + b + " 거래 5일의 중앙값", rep_days: n => n + "일",
   intra_title: "장중 체결 흐름 (사건일)",
   intra_amt_axis: "거래대금(억원)",
   intra_yield_axis: "수익률(%)",
   intra_time_axis: "시각",
   intra_scatter_title: "초점 발행자 체결 산포도 (점 크기 = 거래금액)",
-  intra_none: "사건일에 초점과 피어 모두 체결이 없었습니다. 그날 시장 전체 체결은 아래 통계와 같습니다.",
+  intra_none: "이 데이터에는 초점과 피어 모두 사건일 체결이 없습니다. 그날 시장 전체 체결은 위 통계와 같습니다.",
   intra_no_data: "사건일 체결 데이터가 아직 없습니다. 수집이 복구되면 이 자리에 장중 흐름이 붙습니다.",
-  intra_no_focus: "초점 발행자는 사건일에 체결이 없었습니다. 거래가 끊긴 것 자체가 이 사건의 장중 기록입니다.",
+  intra_no_focus: "이 데이터에는 초점 발행자의 사건일 체결이 없습니다. 수익률이 30% 이상인 체결은 빼고 계산하므로, 실제로 거래가 없었다는 뜻은 아닙니다.",
 },
 en: {
   doc_title: "Market Moves by Event — Corporate Bond Credit Spread Monitor",
@@ -350,7 +375,8 @@ en: {
   m7_t: "7. Before and after the event",
   m7_d: "Leave out the event day T and take the median of the daily values over the 20 trading days before it and the 20 after it. These are the \"20d before\" and \"20d after\" figures on the cards.",
   m7_e: "Actual figures: on the Apr 27 JR Global REIT default card, the market median went from 33.5bp to 31.9bp.",
-  m7_n: "Cards about a period rather than one day differ only in the windows. The March oil shock compares the 20 trading days on each side of March, and Jul 16 Hike to Sep 15 Peak compares the first and last 20 trading days of its chart. Cards with no data after the event show only the 20 days before.",
+  m7_u: "To judge whether a change is large, the same comparison is run on every day in the data. A change counts as unusual only when 10% of those days or fewer moved at least as much.",
+  m7_n: "Cards that cover a period instead of one day (the March oil shock, Jul 16 hike to Sep 15 peak) compare the 20 trading days before the period with the 20 after it. A card whose 20 days after are not complete yet states how many it has.",
   req_note: "Enter the article link and your email, then press send. Each request is checked before it is registered.",
   req_link_ph: "Article link",
   req_email_ph: "Email",
@@ -374,7 +400,7 @@ en: {
   event_loading: "Loading event data",
   event_load_fail: "Could not load the event data. Check the connection and try again.",
   chart_title: "Chart: Commercial bank and regular corporate spreads versus maturity-matched KTBs (bp)",
-  chart_desc: "Each spread is a bond yield minus the median KTB yield in the same date and remaining-maturity bucket. The black horizontal line is the KTB benchmark at 0 bp. The dotted line is the whole-market median, and the red dotted lines mark policy rate hike days. Gaps are days when a group had no trades to compute a median.",
+  chart_desc: "Each spread is a bond yield minus the median KTB yield in the same date and remaining-maturity bucket. The black horizontal line is the KTB benchmark at 0 bp. The grey dotted line is the whole-market median, and the vertical dashed lines mark the event day or policy rate hike days. Gaps are days when a group had no trades to compute a median.",
   benchmark_label: "KTB benchmark, 0 bp",
   def_link: "How the KTB benchmark and market median are defined",
   lang_btn: "한",
@@ -382,15 +408,22 @@ en: {
   nav_structure: "Refinancing & dispersion", nav_divergence: "Credit-equity divergence", nav_insurance: "Insurer flows",
   nav_monthly: "Market moves by event", nav_intraday: "Intraday trade flow",
   group: { market: "Market median (dotted)", ktb: "KTB", bank: "Commercial bank bonds", corp: "Regular corporates" },
-  extra: { market: "Market median (dotted)", reit: "Other REITs", construct: "Construction", estate: "Real estate", sll: "SLL JoongAng", sbs: "SBS", cb: "JoongAng Ilbo", policy: "Policy bank bonds" },
+  extra: { market: "Market median (dotted)", reit: "Other REITs", construct: "Construction", estate: "Real estate", sll: "SLL JoongAng", sbs: "SBS", cb: "JoongAng Ilbo", policy: "Policy bank bonds", jr: "JR Global REIT", jtbc: "JTBC", sllc: "SLL JoongAng", ilbo: "JoongAng Ilbo" },
+  rep_timeline: "Timeline", rep_source: "Source", rep_parties: "The issuers involved", rep_spread: "Did it spread to other bonds?",
+  rep_limits: "What this card cannot tell", rep_watch: "What to watch",
+  rep_p_cols: ["Issuer", "Status", "Last spread before", "Last trade before", "Public bonds"],
+  rep_p_note: "Public bond amounts are as reported in the press.",
+  rep_s_cols: ["Group", "20d before", "20d after", "Change", "How often it moves this much"],
+  rep_s_note: "The share is how often the same comparison, placed on every day in the data regardless of events, gives a change at least this large. 10% or less counts as unusual. Parentheses show the number of days with a value.",
+  rep_few: "Too few trades", rep_unusual: "unusual", rep_span: (a, b) => "median of 5 traded days, " + a + " to " + b, rep_days: n => n + "d",
   intra_title: "Intraday Trade Flow (event day)",
   intra_amt_axis: "Amount (KRW 100M)",
   intra_yield_axis: "Yield (%)",
   intra_time_axis: "Time of day",
   intra_scatter_title: "Focus issuer trade prints (dot size = amount)",
-  intra_none: "Neither the focus nor the peers traded on the event day. The market-wide count for that day is in the statistics below.",
+  intra_none: "This data has no event-day trades for either the focus or the peers. The market-wide count for that day is in the statistics above.",
   intra_no_data: "There is no trade data for the event day yet. The intraday flow will be attached here once collection recovers.",
-  intra_no_focus: "The focus issuer had no trades on the event day. The absence of trading is itself this event's intraday record.",
+  intra_no_focus: "This data has no event-day trades for the focus issuer. Trades at yields of 30% or more are excluded, so this does not mean that nothing traded.",
 }
 };
 let LANG = localStorage.getItem('bond-lang') || 'ko';
@@ -421,6 +454,7 @@ function paintEventStub(ev) {
   document.getElementById('topicList').innerHTML = '';
   document.getElementById('verdictLine').textContent = '';
   document.getElementById('statsLine').textContent = '';
+  renderReport({});
   document.getElementById('chartTitle').textContent = t('chart_title');
   document.getElementById('chartDesc').textContent = t('chart_desc');
   document.getElementById('srcList').innerHTML = '';
@@ -690,6 +724,10 @@ const EXTRA_STYLE = {
   sll: { width: 2, color: '#dc2626' },
   sbs: { width: 2, color: '#2563eb' },
   cb: { width: 2, color: '#dc2626' },
+  jr: { width: 2, color: '#dc2626' },
+  jtbc: { width: 2, color: '#dc2626' },
+  sllc: { width: 2, color: '#ca8a04' },
+  ilbo: { width: 2, color: '#9333ea' },
   policy: { width: 2, color: '#0e7490' },
 };
 function isSparseSeries(y) {
@@ -703,7 +741,8 @@ function isSparseSeries(y) {
     if ((prev === null || prev === undefined) &&
         (next === null || next === undefined)) isolated += 1;
   });
-  return observed > 0 && observed / y.length <= 0.10 && isolated >= 3;
+  return observed > 0 && observed / y.length <= 0.10 &&
+         (isolated >= 3 || isolated === observed);
 }
 function extraTrace(k, x, y, name) {
   const style = EXTRA_STYLE[k];
@@ -740,6 +779,42 @@ function pushEventUrl(id) {
   u.searchParams.set('event', id);
   history.pushState(null, '', u);
 }
+function renderReport(ev) {
+  const top = document.getElementById('reportTop');
+  const bottom = document.getElementById('reportBottom');
+  top.innerHTML = '';
+  bottom.innerHTML = '';
+  const r = ev.report;
+  if (!r) return;
+  const h = k => `<h3 class="rep-h">${t(k)}</h3>`;
+  const table = (cols, numFrom, rows) =>
+    '<div class="rep-scroll"><table class="rep-t"><thead><tr>' +
+    cols.map((c, i) => `<th${i >= numFrom ? ' class="num"' : ''}>${c}</th>`).join('') +
+    '</tr></thead><tbody>' + rows.join('') + '</tbody></table></div>';
+  const list = (k, items) => h(k) + '<ul class="rep-l">' +
+    items.map(x => `<li>${loc(x, 'text')}</li>`).join('') + '</ul>';
+  const bp = v => v === null || v === undefined ? '-' : v.toFixed(1) + 'bp';
+  top.innerHTML =
+    h('rep_timeline') + '<ul class="rep-tl">' + r.timeline.map(x =>
+      `<li><time>${x.date}</time><span>${loc(x, 'text')} ` + x.urls.map((u, i) =>
+        `<a href="${u}" target="_blank" rel="noopener">${t('rep_source')}${x.urls.length > 1 ? ' ' + (i + 1) : ''}</a>`).join(' ') +
+      '</span></li>').join('') + '</ul>' +
+    h('rep_parties') + table(t('rep_p_cols'), 99, r.parties.map(p =>
+      `<tr><td><b>${loc(p, 'name')}</b></td><td>${loc(p, 'state')}</td>` +
+      `<td><b>${bp(p.last_bp)}</b><small>${t('rep_span')(p.last_from, p.last_date)}</small></td>` +
+      `<td>${loc(p, 'last_trade')}</td><td>${loc(p, 'bonds')}</td></tr>`)) +
+    `<div class="note">${t('rep_p_note')}</div>` +
+    h('rep_spread') + table(t('rep_s_cols'), 1, r.spread.map(g => {
+      const few = g.read === 'few', odd = g.read === 'unusual';
+      return `<tr><td>${loc(g, 'name')}</td>` +
+        `<td class="num">${bp(g.pre)} (${t('rep_days')(g.n_pre)})</td>` +
+        `<td class="num">${bp(g.post)} (${t('rep_days')(g.n_post)})</td>` +
+        `<td class="num">${few ? '-' : (g.chg > 0 ? '+' : '') + bp(g.chg)}</td>` +
+        `<td class="num${odd ? ' hi' : ''}">${few ? t('rep_few')
+          : Math.round(g.share * 100) + '%' + (odd ? ' (' + t('rep_unusual') + ')' : '')}</td></tr>`;
+    })) + `<div class="note">${t('rep_s_note')}</div>`;
+  bottom.innerHTML = list('rep_limits', r.limits) + list('rep_watch', r.watch);
+}
 function render(id) {
   currentId = id;
   if (id !== 'analyzed-link') {
@@ -771,6 +846,7 @@ function render(id) {
     loc(ev, 'topic').map(x => `<li>${x}</li>`).join('');
   document.getElementById('verdictLine').textContent = loc(ev, 'verdict');
   document.getElementById('statsLine').textContent = loc(ev, 'stats');
+  renderReport(ev);
   document.getElementById('chartTitle').textContent =
     loc(ev, 'chart_title') || t('chart_title');
   document.getElementById('chartDesc').textContent =
