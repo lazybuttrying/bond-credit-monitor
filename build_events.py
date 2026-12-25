@@ -100,8 +100,13 @@ def src(outlet, date, topic, url, topic_en=None):
 #   {bank_first}  median of the first 20 days of the chart window
 #   aliases in "issuers" work the same way, plus {jr_last_bp} {jr_last_date}
 #   {jr_last_from} {jr_min} {jr_max}
-# "expect" states what the sentence claims about each figure. The build stops
-# when the data no longer supports it, so the sentence gets rewritten.
+# Quoted spreads (KOFIA yields, as on the trends page) are not in the series, so
+# those of a closed window are typed: AA- in mar-shock, BBB- in joongang.
+# "expect" states what the sentence claims about each figure. When the data no
+# longer supports it, the sentence has to be rewritten: --from-cache stops, and
+# a full build keeps the card as last published and warns.
+# "if_no_gap" holds the texts to use once no trade days are missing around the
+# event, in place of those that use {gap_from} and {gap_to}.
 EVENTS = [
     {
         "id": "mar-shock",
@@ -296,8 +301,8 @@ EVENTS = [
         "issuers": {"jtbc": "제이티비씨", "sllc": "에스엘엘중앙",
                     "ilbo": "중앙일보"},
         "issuers_from": "20250601",
-        "verdict_qual": "중앙그룹 채권은 사건 전부터 이미 위험을 반영하고 있었다 (JTBC {jtbc_last_bp}bp, SLL중앙 {sllc_last_bp}bp, 중앙일보 {ilbo_last_bp}bp). 사건 뒤 시장 전체 ({market}), 은행 ({bank}), 일반회사채 ({corp})의 변화는 모두 평소에도 흔한 폭이라, 시장 전체로 번졌다는 신호는 없다. 다만 BBB급 이하는 따로 확인하지 못했다",
-        "verdict_en": "JoongAng bonds had already priced the risk before the event (JTBC {jtbc_last_bp}bp, SLL JoongAng {sllc_last_bp}bp, JoongAng Ilbo {ilbo_last_bp}bp). Afterwards the moves in the whole market ({market}), banks ({bank}) and regular corporates ({corp}) were all of a size that is common at any time, so there is no sign of market-wide spillover. BBB and below could not be checked separately.",
+        "verdict_qual": "중앙그룹 채권은 사건 전부터 이미 위험을 반영하고 있었다 (JTBC {jtbc_last_bp}bp, SLL중앙 {sllc_last_bp}bp, 중앙일보 {ilbo_last_bp}bp). 사건 뒤 시장 전체 ({market}), 은행 ({bank}), 일반회사채 ({corp})의 변화는 모두 평소에도 흔한 폭이라, 시장 전체로 번졌다는 신호는 없다. 저신용 쪽도 호가 기준 BBB- 3년 스프레드가 642.8→648.0bp로 평소에도 흔한 폭만 움직였다",
+        "verdict_en": "JoongAng bonds had already priced the risk before the event (JTBC {jtbc_last_bp}bp, SLL JoongAng {sllc_last_bp}bp, JoongAng Ilbo {ilbo_last_bp}bp). Afterwards the moves in the whole market ({market}), banks ({bank}) and regular corporates ({corp}) were all of a size that is common at any time, so there is no sign of market-wide spillover. In weaker credit, the quoted BBB- 3Y spread also moved by a common amount, from 642.8bp to 648.0bp.",
         "expect": {"market": "usual", "bank": "usual", "corp": "usual"},
         "report": {
             "timeline": [
@@ -332,8 +337,8 @@ EVENTS = [
                  "The parties' figures are not prices just before the default. They are medians of the last five trading days: JTBC's {jtbc_last_bp}bp spans {jtbc_last_from} to {jtbc_last_date}, and SLL JoongAng's {sllc_last_bp}bp spans {sllc_last_from} to {sllc_last_date}."),
                 ("먼저 회생을 신청한 4곳은 2026년 2~7월 이 데이터에 체결이 한 건도 없어 스프레드를 구할 수 없다.",
                  "The four affiliates that filed first have no trades in this data from February to July 2026, so they have no spread."),
-                ("BBB급 이하만 모은 선이 없어 저신용 채권으로 번졌는지는 확인하지 못했다. 한국경제는 BBB- 3년 금리가 10.3%대로 2023년 12월 이후 가장 높다고 보도했다.",
-                 "There is no line for BBB and below, so spillover to weaker credit is not checked. The Korea Economic Daily reported the BBB- 3Y yield at about 10.3%, the highest since December 2023."),
+                ("BBB급 이하의 체결 스프레드는 따로 구하지 못해 저신용 채권은 호가로만 확인했다. BBB- 3년 스프레드는 추이 페이지와 같은 금융투자협회 최종호가수익률 기준이라 실제 체결 가격과 다를 수 있다. 한국경제는 BBB- 3년 금리가 10.3%대로 2023년 12월 이후 가장 높다고 보도했다.",
+                 "There is no traded spread for BBB and below, so weaker credit is checked on quotes only. The BBB- 3Y spread uses KOFIA final quoted yields, as on the trends page, and can differ from traded prices. The Korea Economic Daily reported the BBB- 3Y yield at about 10.3%, the highest since December 2023."),
                 ("언론사 피어인 SBS는 사건 전 20일 중 {sbs_n_pre}일, 사건 후 20일 중 {sbs_n_post}일만 값이 있어 비교할 수 없다.",
                  "SBS, the media peer, has a value on {sbs_n_pre} of the 20 days before and {sbs_n_post} of the 20 days after, so it cannot be compared."),
             ],
@@ -435,9 +440,15 @@ EVENTS = [
                 "https://en.sedaily.com/finance/2026/10/25/korea-launches-first-kofr-based-corporate-loans-household",
                 "Korea Launches First KOFR-Based Corporate Loans, Household Rollout Pending"),
         ],
-        "verdict_qual": "판정을 보류한다. 사건 전 20일과 사건 후 {n_post}일을 비교하면 시장 중앙값 ({market}), 은행 ({bank}), 정책금융채 ({policy}) 모두 넓어졌다. 하지만 {gap_from}부터 {gap_to}까지 체결 데이터가 없어 출시 직후를 볼 수 없으므로, 대출 출시의 영향이라고 말할 수 없다",
-        "verdict_en": "No verdict yet. Comparing the 20 days before with the {n_post} days after, the market median ({market}), banks ({bank}) and policy bank bonds ({policy}) all widened. But there is no trade data between {gap_from} and {gap_to}, so the days right after the launch cannot be seen and this cannot be attributed to the loans.",
+        "verdict_qual": "판정을 보류한다. 사건 전 20일과 사건 후 {n_post}일을 비교하면 시장 중앙값 ({market}), 은행 ({bank}), 정책금융채 ({policy}) 모두 넓어졌다. 하지만 {gap_from}부터 {gap_to}까지 체결 데이터가 없어 출시 뒤의 흐름이 끊겨 있으므로, 대출 출시의 영향이라고 말할 수 없다",
+        "verdict_en": "No verdict yet. Comparing the 20 days before with the {n_post} days after, the market median ({market}), banks ({bank}) and policy bank bonds ({policy}) all widened. But there is no trade data between {gap_from} and {gap_to}, so part of the period after the launch is missing and this cannot be attributed to the loans.",
         "expect": {"market": "wider", "bank": "wider", "policy": "wider"},
+        "if_no_gap": {
+            "verdict_qual": "판정을 보류한다. 사건 전 20일과 사건 후 {n_post}일을 비교하면 시장 중앙값 ({market}), 은행 ({bank}), 정책금융채 ({policy}) 모두 넓어졌다. 정책금융채만이 아니라 시장 전체가 함께 넓어졌으므로, 대출 출시의 영향이라고 말할 수 없다",
+            "verdict_en": "No verdict yet. Comparing the 20 days before with the {n_post} days after, the market median ({market}), banks ({bank}) and policy bank bonds ({policy}) all widened. The whole market widened, not only policy bank bonds, so this cannot be attributed to the loans.",
+            "chart_desc": "스프레드는 각 채권의 수익률에서 같은 날짜와 같은 잔존기간 구간에 속한 국고채 수익률 중앙값을 뺀 값이다. 검은 가로선은 국고채 기준인 0bp다. 회색 점선은 시장 전체 중앙값, 빨간 점선은 대출 출시일이다. 선이 끊긴 구간은 체결 데이터가 없는 날이다.",
+            "chart_desc_en": "Each spread is a bond yield minus the median KTB yield in the same date and remaining-maturity bucket. The black horizontal line is the KTB benchmark at 0 bp. The grey dotted line is the whole-market median and the red dashed line is the launch date. Breaks in a line are days with no trade data.",
+        },
         "markers": [{"date": "2026-10-26", "label": "사건", "color": "#dc2626"}],
         "chart_desc": "스프레드는 각 채권의 수익률에서 같은 날짜와 같은 잔존기간 구간에 속한 국고채 수익률 중앙값을 뺀 값이다. 검은 가로선은 국고채 기준인 0bp다. 회색 점선은 시장 전체 중앙값, 빨간 점선은 대출 출시일이다. {gap_from}부터 {gap_to}까지는 체결 데이터가 없어 비어 있다.",
         "chart_desc_en": "Each spread is a bond yield minus the median KTB yield in the same date and remaining-maturity bucket. The black horizontal line is the KTB benchmark at 0 bp. The grey dotted line is the whole-market median and the red dashed line is the launch date. {gap_from} to {gap_to} is blank because there is no trade data.",
@@ -611,6 +622,33 @@ META_KEYS = ("id", "title", "title_en", "date_label", "date_label_en",
 SEARCH_SOURCE_KEYS = ("topic", "topic_en", "outlet", "outlet_en", "url")
 
 
+def search_text(ev):
+    """Everything a reader sees on a card, both languages, in lower case.
+    The page searches this inline text, since payloads load on demand."""
+    out = []
+
+    def add(obj, *keys):
+        for k in keys:
+            for v in (obj.get(k), obj.get(k + "_en")):
+                out.extend(v if isinstance(v, list) else [v] if v else [])
+
+    add(ev, "title", "date_label", "verdict", "stats", "note", "topic",
+        "chart_title", "chart_desc")
+    add(ev.get("extra", {}), "title", "desc")
+    add(ev.get("intraday", {}), "focus_label", "peer_label")
+    rep = ev.get("report", {})
+    for x in rep.get("timeline", []) + rep.get("limits", []) \
+            + rep.get("watch", []):
+        add(x, "text")
+    for x in rep.get("parties", []) + rep.get("spread", []):
+        add(x, "name", "state")
+    for x in ev.get("sources", []):
+        add(x, "topic", "outlet", "url")
+    for x in ev.get("markers", []):
+        add(x, "label")
+    return " ".join(out).lower()
+
+
 def event_meta(ev):
     """Inline stub for the events page: button and search metadata.
 
@@ -618,9 +656,12 @@ def event_meta(ev):
     first selection. topic and a slimmed sources list stay inline so
     text search and registered-link matching keep working without
     loading every payload. publish_registered.py mirrors this split
-    for registry events.
+    for registry events, which the page searches by title, topic and
+    sources, and copies the other stubs as they are.
     """
     meta = {k: ev[k] for k in META_KEYS if k in ev}
+    if not ev.get("registered"):
+        meta["search"] = search_text(ev)
     if "topic" in ev:
         meta["topic"] = ev["topic"]
     if "topic_en" in ev:
@@ -782,7 +823,8 @@ def card_facts(ev, dates, series, analysis):
 
     def add(key, arr):
         c = comps[key] = compare(arr, a, b)
-        facts[key] = f"{c['pre']}→{c['post']}bp"
+        facts[key] = (f"{c['pre']}bp" if c["post"] is None
+                      else f"{c['pre']}→{c['post']}bp")
         facts.update({f"{key}_{f}": c[f]
                       for f in ("pre", "post", "n_pre", "n_post")})
 
@@ -807,14 +849,29 @@ def card_facts(ev, dates, series, analysis):
         facts[alias + "_min"] = min(recent) if recent else None
         facts[alias + "_max"] = max(recent) if recent else None
     facts["n_post"] = len(dates[b:b + EVENT_DAYS])
-    gap = data_gap(dates[max(0, a - 1):b + 1])
+    gap = data_gap(dates[max(0, a - 1):b + EVENT_DAYS])
     if gap:
         facts["gap_from"], facts["gap_to"] = gap
     return facts, comps, lines
 
 
+def fit_text(ev, facts):
+    """The card with the wording that fits the data: its `if_no_gap` texts
+    replace the ones that name a hole once the missing days are filled."""
+    return ev if "gap_from" in facts else {**ev, **ev.get("if_no_gap", {})}
+
+
+def published_card(event_id):
+    """The card as last written to events-data/, or None for a new one."""
+    path = os.path.join(EVENTS_DATA_DIR, event_id + ".json")
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
 def check_expect(ev, comps):
-    """Stop the build when a hand-written claim no longer fits the data."""
+    """Raise when a hand-written claim no longer fits the data."""
     for key, want in ev.get("expect", {}).items():
         c = comps[key]
         chg = c["chg"]
@@ -828,6 +885,22 @@ def check_expect(ev, comps):
                 raise AssertionError(
                     f"{ev['id']}: the text says {key} is {w}, but the data "
                     f"says {c}. Rewrite the sentence, then update expect.")
+
+
+def card_to_keep(ev, comps, from_cache):
+    """None when the text fits the data. When it does not, a full build gets
+    the last published card, so new data never holds back the other cards.
+    --from-cache is run by whoever edits the text, so there it stops."""
+    try:
+        check_expect(ev, comps)
+    except AssertionError as err:
+        kept = None if from_cache else published_card(ev["id"])
+        if kept is None:
+            raise
+        print(f"WARNING: card not updated, last published one kept. {err}",
+              file=sys.stderr)
+        return kept
+    return None
 
 
 SPREAD_NAMES = {
@@ -874,29 +947,30 @@ def card_stats(ev, dates, series, comps):
     if ev["window"] == "month":
         mid = median([on(d) for d in dates[a:b]])
         mo = int(ev["month"][4:])
-        ko = (f"{mo}월 전 20일 시장 중앙값 {m['pre']}bp → {mo}월 후 {n}일 "
-              f"{m['post']}bp ({mo}월 중 {mid}bp)")
         name = ("January February March April May June July August September "
                 "October November December").split()[mo - 1]
-        en = (f"Market median, 20d before {name} {m['pre']}bp → {n}d after "
-              f"{m['post']}bp (during {name} {mid}bp)")
+        before, after = (f"{mo}월", name), (f"{mo}월", "")
+        day = f"{mo}월 중 {mid}bp", f"during {name} {mid}bp"
     elif ev["window"] == "range":
         s0, s1 = ev["start_center"], ev["end_center"]
         lab = [f"{int(d[4:6])}/{int(d[6:])}" for d in (s0, s1)]
-        ko = (f"{lab[0]} 전 20일 시장 중앙값 {m['pre']}bp → {lab[1]} 후 {n}일 "
-              f"{m['post']}bp ({lab[0]} 당일 {on(s0)}bp, "
-              f"{lab[1]} 당일 {on(s1)}bp)")
-        en = (f"Market median, 20d before {lab[0]} {m['pre']}bp → {n}d after "
-              f"{lab[1]} {m['post']}bp ({lab[0]} itself {on(s0)}bp, "
-              f"{lab[1]} itself {on(s1)}bp)")
+        before, after = (lab[0], lab[0]), (lab[1], " " + lab[1])
+        day = (f"{lab[0]} 당일 {on(s0)}bp, {lab[1]} 당일 {on(s1)}bp",
+               f"{lab[0]} itself {on(s0)}bp, {lab[1]} itself {on(s1)}bp")
     else:
+        before, after = ("사건", ""), ("사건", "")
         day = (f"사건일 {on(dates[a])}bp", f"event day {on(dates[a])}bp") \
             if b > a else ("사건일 데이터 없음", "no data on the event day")
-        ko = (f"사건 전 20일 시장 중앙값 {m['pre']}bp → 사건 후 {n}일 "
-              f"{m['post']}bp ({day[0]})")
-        en = (f"Market median, 20d before {m['pre']}bp → {n}d after "
-              f"{m['post']}bp ({day[1]})")
-    if n < EVENT_DAYS:
+    ko = f"{before[0]} 전 20일 시장 중앙값 {m['pre']}bp"
+    en = f"Market median, 20d before{' ' * bool(before[1])}{before[1]} {m['pre']}bp"
+    if n:
+        ko += f" → {after[0]} 후 {n}일 {m['post']}bp"
+        en += f" → {n}d after{after[1]} {m['post']}bp"
+    ko, en = f"{ko} ({day[0]})", f"{en} ({day[1]})"
+    if not n:
+        ko += f". 사건 후 거래일은 아직 없다 (데이터 마지막 거래일 {fmt(dates[-1])})"
+        en += f". No trading days after it yet (data runs to {fmt(dates[-1])})"
+    elif n < EVENT_DAYS:
         ko += ". 사건 후 20일이 쌓이기 전의 잠정치다"
         en += ". Provisional until 20 days after are on record"
     if m["share"] is not None:
@@ -1060,7 +1134,11 @@ def main(from_cache=False):
         w1 = min(len(dates), b + CHART_DAYS)
         win = dates[w0:w1]
         facts, comps, lines = card_facts(ev, dates, series, analysis)
-        check_expect(ev, comps)
+        ev = fit_text(ev, facts)
+        kept = card_to_keep(ev, comps, from_cache)
+        if kept:
+            out_events.append(kept)
+            continue
         txt = lambda v: v.format_map(facts)
         markers = ev.get("markers")
         if markers is None:
