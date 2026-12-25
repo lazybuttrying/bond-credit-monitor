@@ -1,5 +1,7 @@
 """Checks for the event-card figures in build_events.py. Standard library
 only and no trade files needed: python3 test_build_events.py"""
+import contextlib
+import io
 import json
 import os
 import unittest
@@ -68,6 +70,7 @@ class CommittedCards(unittest.TestCase):
         for ev in be.EVENTS:
             with self.subTest(ev["id"]):
                 facts, comps, _ = be.card_facts(ev, dates, series, analysis)
+                ev = be.fit_text(ev, facts)
                 be.check_expect(ev, comps)
                 with open(os.path.join(be.EVENTS_DATA_DIR,
                                        ev["id"] + ".json"),
@@ -80,6 +83,79 @@ class CommittedCards(unittest.TestCase):
                 self.assertNotIn("{", json.dumps(
                     [card[k] for k in card if k.startswith(
                         ("verdict", "stats", "note", "chart_desc"))]))
+
+    def test_page_searches_the_words_on_the_cards(self):
+        with open(os.path.join(be.DATA, "github_pages", "index.html"),
+                  encoding="utf-8") as f:
+            html = f.read()
+        start = html.index("{", html.index("EVENTS_DATA = "))
+        inline = {e["id"]: e for e in
+                  json.JSONDecoder().raw_decode(html, start)[0]["events"]}
+        for ev in be.EVENTS:
+            card = be.published_card(ev["id"])
+            self.assertEqual(inline[ev["id"]], be.event_meta(card))
+        for word, card_id in (("건설", "jr-default"), ("타리츠", "jr-default"),
+                              ("정책금융", "kofr-loans"), ("sbs", "joongang")):
+            self.assertIn(word, inline[card_id]["search"])
+
+
+class NewData(unittest.TestCase):
+    """Cards must survive the trade days that a nightly build adds."""
+
+    def setUp(self):
+        with open(be.SERIES_PATH) as f:
+            self.series = json.load(f)
+        with open(be.ANALYSIS_PATH) as f:
+            self.analysis = json.load(f)
+        self.kofr = next(e for e in be.EVENTS if e["id"] == "kofr-loans")
+
+    def facts(self, series):
+        return be.card_facts(self.kofr, sorted(series), series, self.analysis)
+
+    def texts(self, series):
+        facts = self.facts(series)[0]
+        ev = be.fit_text(self.kofr, facts)
+        return [ev[k].format_map(facts) for k in
+                ("verdict_qual", "verdict_en", "chart_desc", "chart_desc_en")]
+
+    def test_one_recrawled_day_leaves_the_rest_of_the_hole(self):
+        day = dict(self.series["20261020"])
+        for text in self.texts({**self.series, "20261028": day}):
+            self.assertIn("2026-10-29", text)
+            self.assertIn("2026-11-11", text)
+
+    def test_filled_hole_is_no_longer_mentioned(self):
+        days = [f"202610{d}" for d in range(21, 32)] + \
+               [f"202611{d:02d}" for d in range(1, 12)]
+        day = dict(self.series["20261112"])
+        for text in self.texts({**self.series, **{d: day for d in days}}):
+            self.assertNotIn("2026-1", text)
+
+    def test_event_without_later_days_shows_only_the_days_before(self):
+        series = {d: v for d, v in self.series.items() if d <= "20261020"}
+        facts, comps, _ = self.facts(series)
+        self.assertEqual(facts["market"], "37.4bp")
+        for text in be.card_stats(self.kofr, sorted(series), series, comps):
+            self.assertIn("37.4bp", text)
+            self.assertIn("2026-10-20", text)
+            self.assertNotIn("None", text)
+            self.assertNotIn("→", text)
+
+    def test_stale_claim_keeps_the_published_card(self):
+        # Banks back at about their level before the launch: no longer wider.
+        last = self.series["20261126"]
+        series = {**self.series, **{f"202612{d:02d}": {**last, "bank": 34.0}
+                                    for d in range(1, 10)}}
+        comps = self.facts(series)[1]
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            kept = be.card_to_keep(self.kofr, comps, from_cache=False)
+        self.assertEqual(kept, be.published_card("kofr-loans"))
+        self.assertIn("kofr-loans", err.getvalue())
+        with self.assertRaises(AssertionError):
+            be.card_to_keep(self.kofr, comps, from_cache=True)
+        with self.assertRaises(AssertionError):  # new card, nothing to keep
+            be.card_to_keep({**self.kofr, "id": "new"}, comps, False)
 
 
 if __name__ == "__main__":

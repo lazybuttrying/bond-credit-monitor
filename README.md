@@ -150,8 +150,10 @@ python test_build_events.py
 ```
 
 Spread figures in the card texts are placeholders filled from the series,
-and each card's `expect` states what its sentence claims. The build stops
-when the data no longer supports a claim.
+and each card's `expect` states what its sentence claims. When the data no
+longer supports a claim, a full build keeps that card as last published and
+prints a warning. `--from-cache` and the tests stop instead, so rewrite the
+sentence and its `expect` there.
 
 In the committed cache, the 11 days from 2026-11-12 to 2026-11-26 were
 taken from the live site's published payloads and have no REIT,
