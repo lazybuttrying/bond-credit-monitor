@@ -52,6 +52,17 @@
   .mode-tabs { display: flex; gap: 8px; max-width: 560px; margin: 18px auto 14px; }
   .mode-tab { flex: 1; padding: 11px 0; border: 1px solid #111827; border-radius: 10px; background: #fff; color: #111827; font-size: 15px; font-weight: 700; cursor: pointer; }
   .mode-tab.active { background: #111827; color: #fff; }
+  .method { max-width: 720px; margin: 14px auto 0; background: #fff; border: 1px solid #e5e5e5;
+            border-radius: 14px; padding: 6px 20px 16px; text-align: left; box-sizing: border-box; }
+  .method h2 { font-size: 17px; margin: 14px 0 4px; }
+  .method h3 { font-size: 15px; margin: 22px 0 4px; }
+  .method p { font-size: 14px; line-height: 1.7; margin: 0 0 6px; color: #1a1a1a; }
+  .method p.m-intro, .method p.m-ex { font-size: 13px; color: #666; }
+  .method .m-f { background: #f7f8fa; border-radius: 8px; padding: 12px 10px; margin: 8px 0;
+                 overflow-x: auto; }
+  .method math { font-size: 17px; }
+  .wrap.method-mode .past-label, .wrap.method-mode #eventBtns, .wrap.method-mode #eventCard,
+  .wrap.method-mode #anaStatus, .wrap.method-mode #pageNote { display: none !important; }
   .reg-btn { display: inline-block; padding: 7px 14px; border: 1px solid #1a1a1a;
              border-radius: 20px; background: #1a1a1a; color: #fff;
              text-decoration: none; font-size: 13px; font-weight: 600; }
@@ -132,6 +143,20 @@
   .verdict { font-size: 15px; font-weight: 700; margin: 12px 0 4px; line-height: 1.6; }
   .chart-title { font-size: 15px; margin: 18px 0 4px; }
   .chart-desc { font-size: 13px; color: #666; line-height: 1.6; margin-bottom: 8px; }
+  .rep-h { font-size: 15px; margin: 18px 0 8px; }
+  .rep-tl { list-style: none; margin: 0; padding: 0; font-size: 14px; line-height: 1.7; }
+  .rep-tl li { display: flex; gap: 12px; padding: 4px 0; }
+  .rep-tl time { flex: none; white-space: nowrap; color: #666; font-variant-numeric: tabular-nums; }
+  .rep-tl a { font-size: 12.5px; white-space: nowrap; }
+  .rep-scroll { overflow-x: auto; }
+  .rep-t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .rep-t th, .rep-t td { padding: 7px 14px 7px 0; text-align: left; vertical-align: top;
+                         border-bottom: 1px solid #eee; white-space: nowrap; }
+  .rep-t th { color: #666; font-weight: 600; }
+  .rep-t td small { display: block; color: #666; font-size: 12px; white-space: normal; }
+  .rep-t .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .rep-t .hi { font-weight: 700; }
+  .rep-l { font-size: 14px; line-height: 1.7; margin: 0; padding-left: 20px; }
   .src-title { font-size: 15px; margin: 18px 0 8px; }
   .sources { font-size: 14px; line-height: 2.0; margin: 0; padding-left: 20px; }
   .sources .meta { color: #888; font-size: 12.5px; }
@@ -168,10 +193,10 @@
 </nav>
 <div class="site-sub" id="siteSub">
   <a href="/bond-credit-monitor/monitor/" data-i18n="nav_monitor">모니터</a>
-  <a href="/bond-credit-monitor/trends/" data-i18n="nav_trends" style="margin-left:16px">산업별 전체 추이</a>
-  <a href="/bond-credit-monitor/structure/" data-i18n="nav_structure" style="margin-left:32px">차환 리스크·등급 내 분산</a>
-  <a href="/bond-credit-monitor/divergence/" data-i18n="nav_divergence" style="margin-left:48px">신용-주식 괴리</a>
-  <a href="/bond-credit-monitor/insurance/" data-i18n="nav_insurance" style="margin-left:64px">보험사 투자자 흐름</a>
+  <a href="/bond-credit-monitor/trends/" data-i18n="nav_trends">산업별 전체 추이</a>
+  <a href="/bond-credit-monitor/structure/" data-i18n="nav_structure">차환 리스크·등급 내 분산</a>
+  <a href="/bond-credit-monitor/divergence/" data-i18n="nav_divergence">신용-주식 괴리</a>
+  <a href="/bond-credit-monitor/insurance/" data-i18n="nav_insurance">보험사 투자자 흐름</a>
 </div>
 <script>
 (function () {
@@ -196,10 +221,14 @@
     try { lang = localStorage.getItem('bond-lang') || 'ko'; } catch (e) {}
     var foot = document.createElement('div');
     foot.className = 'site-foot';
-    var a = document.createElement('a');
-    a.href = '/bond-credit-monitor/concepts/';
-    a.textContent = lang === 'en' ? 'Credit concepts guide' : '신용평가 개념 가이드';
-    foot.appendChild(a);
+    [['concepts', '신용평가 개념 가이드', 'Credit concepts guide'],
+     ['curves', '국채 커브와 시장 기준 정의', 'KTB curve and market definitions']].forEach(function (l, i) {
+      if (i) foot.appendChild(document.createTextNode(' · '));
+      var a = document.createElement('a');
+      a.href = '/bond-credit-monitor/' + l[0] + '/';
+      a.textContent = lang === 'en' ? l[2] : l[1];
+      foot.appendChild(a);
+    });
     document.body.appendChild(foot);
   });
 })();
@@ -214,6 +243,7 @@
     <div class="mode-tabs">
       <button class="mode-tab active" id="tabSearchBtn" type="button" data-i18n="tab_search">사건 검색</button>
       <button class="mode-tab" id="tabRequestBtn" type="button" data-i18n="tab_request">등록 요청</button>
+      <button class="mode-tab" id="tabMethodBtn" type="button" data-i18n="tab_method">산출 과정</button>
     </div>
     <div id="searchPanel">
     <div class="search-wrap">
@@ -236,6 +266,41 @@
       <ol class="req-steps" id="reqSteps" hidden></ol>
       </div>
     </div>
+    <div class="method" id="methodPanel" style="display:none">
+      <h2 data-i18n="m_title">국채 수익률곡선에서 사건 카드의 숫자까지</h2>
+      <p class="m-intro" data-i18n="m_intro">모든 사건 카드에 공통으로 쓰는 계산만 순서대로 적었습니다. "예"의 숫자는 설명용으로 지어낸 값입니다.</p>
+      <h3 data-i18n="m1_t">1. 체결을 만기 구간으로 나누기</h3>
+      <p data-i18n="m1_d">그날 장외에서 체결된 채권에서 중복을 빼고, 수익률이 0%보다 크고 30%보다 작은 체결만 씁니다. 잔존기간 (Y년 M개월 D일)을 햇수 τ로 바꿔 3M, 6M, 1Y, 2Y, 3Y, 5Y, 10Y, 20Y, 30Y의 9개 구간 b에 넣습니다.</p>
+      <div class="m-f"><math display="block"><mrow><mi>τ</mi><mo>=</mo><mi>Y</mi><mo>+</mo><mfrac><mrow><mi>M</mi></mrow><mrow><mn>12</mn></mrow></mfrac><mo>+</mo><mfrac><mrow><mi>D</mi></mrow><mrow><mn>365</mn></mrow></mfrac></mrow></math></div>
+      <p class="m-ex" data-i18n="m1_e">예: 2년 10개월 남은 채권은 τ = 2.83이라 3Y 구간 (2.5년 초과 4년 이하)에 들어갑니다.</p>
+      <h3 data-i18n="m2_t">2. 국채 수익률곡선</h3>
+      <p data-i18n="m2_d">구간마다 그날 체결된 국고채권 수익률의 중앙값을 구해 만기 순서로 이은 선입니다. C는 곡선의 값 (%), y는 체결 수익률, K는 그날 그 구간의 국고채권 체결 전체입니다. 만기를 보간하지 않습니다. 국고채권 체결이 없는 구간의 채권은 그날 계산에서 빠집니다.</p>
+      <div class="m-f"><math display="block"><mrow><msub><mi>C</mi><mrow><mi>t</mi></mrow></msub><mo>(</mo><mi>b</mi><mo>)</mo><mo>=</mo><munder><mi mathvariant="normal">median</mi><mrow><mi>k</mi><mo>∈</mo><msub><mi>K</mi><mrow><mi>t</mi><mo>,</mo><mi>b</mi></mrow></msub></mrow></munder><mspace width="0.25em"/><msub><mi>y</mi><mrow><mi>k</mi></mrow></msub></mrow></math></div>
+      <p class="m-ex" data-i18n="m2_e">예: 3Y 구간에서 국고채권이 3.86%, 3.87%, 3.90%에 체결됐으면 그날 곡선의 3Y 값은 3.87%입니다.</p>
+      <p class="m-ex"><a href="/bond-credit-monitor/curves/" data-i18n="m2_l">실제 곡선과 구간 경계 보기</a></p>
+      <h3 data-i18n="m3_t">3. 체결마다 스프레드 구하기</h3>
+      <p data-i18n="m3_d">체결 수익률에서 같은 날, 같은 구간의 곡선 값을 빼고 100을 곱해 bp로 바꿉니다. 국채를 뺀 값이라서 차트의 0bp 선이 국채입니다.</p>
+      <div class="m-f"><math display="block"><mrow><msub><mi>s</mi><mrow><mi>k</mi></mrow></msub><mo>=</mo><mn>100</mn><mo>×</mo><mo>(</mo><msub><mi>y</mi><mrow><mi>k</mi></mrow></msub><mo>−</mo><msub><mi>C</mi><mrow><mi>t</mi></mrow></msub><mo>(</mo><msub><mi>b</mi><mrow><mi>k</mi></mrow></msub><mo>)</mo><mo>)</mo></mrow></math></div>
+      <p class="m-ex" data-i18n="m3_e">예: 3Y 구간의 회사채가 4.27%에 체결됐으면 (4.27 − 3.87) × 100 = 40bp입니다.</p>
+      <h3 data-i18n="m4_t">4. 발행자의 하루 스프레드</h3>
+      <p data-i18n="m4_d">발행자 i의 체결 스프레드를 구간마다 중앙값 m으로 줄이고, 구간별 거래대금 A로 가중평균합니다. 하루에 3건 이상 체결된 발행자만 씁니다.</p>
+      <div class="m-f"><math display="block"><mrow><msub><mi>S</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>=</mo><mfrac><mrow><munder><mo>∑</mo><mi>b</mi></munder><msub><mi>A</mi><mrow><mi>i</mi><mo>,</mo><mi>b</mi></mrow></msub><mspace width="0.15em"/><msub><mi>m</mi><mrow><mi>i</mi><mo>,</mo><mi>b</mi></mrow></msub></mrow><mrow><munder><mo>∑</mo><mi>b</mi></munder><msub><mi>A</mi><mrow><mi>i</mi><mo>,</mo><mi>b</mi></mrow></msub></mrow></mfrac></mrow></math></div>
+      <p class="m-ex" data-i18n="m4_e">예: 2Y가 30bp (100억원), 3Y가 40bp (300억원)이면 (30 × 100 + 40 × 300) ÷ 400 = 37.5bp입니다.</p>
+      <h3 data-i18n="m5_t">5. 5일 이동중앙값으로 고르기</h3>
+      <p data-i18n="m5_d">하루만 튄 값을 줄이려고, 그 발행자가 거래된 최근 5일 (t₁부터 t₅까지, 당일 포함)의 중앙값을 그날 값으로 씁니다. 거래된 날이 5일이 안 되면 있는 날만 씁니다.</p>
+      <div class="m-f"><math display="block"><mrow><msub><mover><mi>S</mi><mo>~</mo></mover><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>=</mo><mi mathvariant="normal">median</mi><mo>(</mo><msub><mi>S</mi><mrow><mi>i</mi><mo>,</mo><msub><mi>t</mi><mrow><mn>1</mn></mrow></msub></mrow></msub><mo>,</mo><mo>…</mo><mo>,</mo><msub><mi>S</mi><mrow><mi>i</mi><mo>,</mo><msub><mi>t</mi><mrow><mn>5</mn></mrow></msub></mrow></msub><mo>)</mo></mrow></math></div>
+      <p class="m-ex" data-i18n="m5_e">예: 36, 52, 35, 37, 37.5bp이면 37bp입니다. 52bp로 튄 하루는 결과에 거의 영향을 주지 않습니다.</p>
+      <h3 data-i18n="m6_t">6. 시장과 그룹의 하루 값</h3>
+      <p data-i18n="m6_d">그날 값이 있는 발행자들을 모아 중앙값을 구합니다. g가 전체 발행자면 차트의 점선 (시장 중앙값), 상업은행이나 일반기업이면 각 그룹의 선입니다. 거래가 많은 발행자도 한 곳으로 셉니다.</p>
+      <div class="m-f"><math display="block"><mrow><msub><mi>M</mi><mrow><mi>g</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>=</mo><munder><mi mathvariant="normal">median</mi><mrow><mi>i</mi><mo>∈</mo><mi>g</mi></mrow></munder><mspace width="0.25em"/><msub><mover><mi>S</mi><mo>~</mo></mover><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub></mrow></math></div>
+      <p class="m-ex" data-i18n="m6_e">예: 은행 세 곳이 12, 15, 21bp이면 그날 상업은행채는 15bp입니다.</p>
+      <h3 data-i18n="m7_t">7. 사건 전후 비교</h3>
+      <p data-i18n="m7_d">사건일 T는 빼고, 앞 20거래일과 뒤 20거래일의 하루 값에서 각각 중앙값을 구합니다. 카드에 적힌 "전 20일"과 "후 20일"이 이 값입니다.</p>
+      <div class="m-f"><math display="block"><mrow><msup><mi>M</mi><mtext>pre</mtext></msup><mo>=</mo><mi mathvariant="normal">median</mi><mo>(</mo><msub><mi>M</mi><mrow><mi>T</mi><mo>−</mo><mn>20</mn></mrow></msub><mo>,</mo><mo>…</mo><mo>,</mo><msub><mi>M</mi><mrow><mi>T</mi><mo>−</mo><mn>1</mn></mrow></msub><mo>)</mo></mrow></math></div><div class="m-f"><math display="block"><mrow><msup><mi>M</mi><mtext>post</mtext></msup><mo>=</mo><mi mathvariant="normal">median</mi><mo>(</mo><msub><mi>M</mi><mrow><mi>T</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>,</mo><mo>…</mo><mo>,</mo><msub><mi>M</mi><mrow><mi>T</mi><mo>+</mo><mn>20</mn></mrow></msub><mo>)</mo></mrow></math></div>
+      <p class="m-ex" data-i18n="m7_e">실제 값: 4/27 JR글로벌리츠 부도 카드의 시장 중앙값은 33.5bp에서 31.9bp가 됐습니다.</p>
+      <p data-i18n="m7_u">변화가 컸는지는 같은 비교를 데이터의 모든 날에 해 본 결과와 견줍니다. 변화가 이 값 이상인 날이 10% 이하일 때만 평소보다 큰 변화로 봅니다.</p>
+      <p class="m-ex" data-i18n="m7_n">하루가 아닌 기간을 다루는 카드 (3월 오일쇼크, 7/16 인상 ~ 9/15 고점)는 기간이 시작되기 전 20거래일과 끝난 뒤 20거래일을 비교합니다. 사건 후 20일이 아직 쌓이지 않은 카드는 쌓인 날수를 함께 적습니다.</p>
+    </div>
     <div class="ana-status" id="anaStatus" style="display:none"><span class="spin"></span><span id="anaStatusText"></span></div>
     <div class="past-label" data-i18n="past_label">이전 사건</div>
     <div class="events center" id="eventBtns"></div>
@@ -246,8 +311,10 @@
     <ul class="topic" id="topicList"></ul>
     <div class="verdict" id="verdictLine"></div>
     <div class="stats" id="statsLine"></div>
+    <div id="reportTop"></div>
     <h3 class="chart-title" id="chartTitle">차트: 동일 잔존기간 국고채를 기준으로 한 상업은행채와 일반회사채 스프레드 (bp)</h3>
-    <div class="chart-desc" id="chartDesc">스프레드는 각 채권의 수익률에서 같은 날짜와 같은 잔존기간 구간에 속한 국고채 수익률 중앙값을 뺀 값이다. 검은 가로선은 국고채 기준인 0bp다. 점선은 시장 전체 중앙값이고 빨간 점선은 기준금리 인상일이다. 선이 끊긴 구간은 해당 그룹 거래가 없어 중앙값을 못 구한 날이다.</div>
+    <div class="chart-desc" id="chartDesc">스프레드는 각 채권의 수익률에서 같은 날짜와 같은 잔존기간 구간에 속한 국고채 수익률 중앙값을 뺀 값이다. 검은 가로선은 국고채 기준인 0bp다. 회색 점선은 시장 전체 중앙값이고 세로 점선은 사건일이나 기준금리 인상일이다. 선이 끊긴 구간은 해당 그룹 거래가 없어 중앙값을 못 구한 날이다.</div>
+    <div class="chart-desc"><a href="/bond-credit-monitor/curves/" data-i18n="def_link">국채 기준과 시장 중앙값의 정의 보기</a> · <a href="#method" data-i18n="method_link">산출 과정과 수식 보기</a></div>
     <div id="chart"></div>
     <div id="extraWrap" style="display:none">
       <h3 class="chart-title" id="extraTitle"></h3>
@@ -263,17 +330,18 @@
       <div id="intraHour"></div>
       <div class="note" id="intraNote" style="display:none"></div>
     </div>
+    <div id="reportBottom"></div>
     <div class="note" id="noteLine" style="display:none"></div>
     <h3 class="src-title" data-i18n="sources_title">인용 기사</h3>
     <ul class="sources" id="srcList"></ul>
   </div>
 
-  <div class="note" data-i18n="page_note">뉴스 요약은 2026년 1~9월 회사채 뉴스 정리 기준이며 배경 설명이다. 차트는 내 거래 데이터 기준 (발행자별 5일 이동중앙값 평활 후 일별 중앙값)이다.</div>
+  <div class="note" id="pageNote" data-i18n="page_note">뉴스 요약은 2026년 1~9월 회사채 뉴스 정리 기준이며 배경 설명이다. 차트는 내 거래 데이터 기준 (발행자별 5일 이동중앙값 평활 후 일별 중앙값)이다.</div>
   <div class="foot"><a href="https://sdykim.me/">sdykim.me</a> · Doyeon Kim</div>
 </div>
 
 <script>
-window.EVENTS_DATA = {"events": [{"id": "mar-shock", "title": "3월 중동 오일쇼크", "title_en": "March Middle East Oil Shock", "date_label": "2026년 3월", "date_label_en": "March 2026", "search": "3월 중동 오일쇼크 march middle east oil shock 2026년 3월 march 2026 수익률은 뛰었는데 스프레드는 전 그룹이 좁아졌다 (은행 23.8→11.4bp, 일반회사채 53.0→33.3bp). 국고가 더 뛰었다 yields jumped, but spreads narrowed in every group (banks 23.8→11.4bp, regular corporates 53.0→33.3bp). ktbs rose even more. 3월 한 달 시장 중앙값 38.1bp → 24.8bp market median through march 38.1bp → 24.8bp 중동발 유가 충격에 국고 수익률 급등 1분기 일반채 발행 34.52조원, 전년 대비 24% 감소 ktb yields spiked on the middle east oil shock q1 regular bond issuance 34.52tn krw, down 24% year on year 회사채 (상업은행채, 일반회사채) corporate bonds (commercial bank bonds, regular corporates) 국고채권 korea treasury bonds 1분기 일반채 발행 24% 급감 q1 regular bond issuance plunges 24% 서울경제 seoul economic daily https://en.sedaily.com/news/2026/03/30/corporate-bond-issuance-plunges-24-percent-as-rates-spike 3월 금융시장 동향 march financial market trends 한국은행 bank of korea https://www.korea.net/government/briefing-room/press-releases/view?articleid=8644&insttcode=a110427&type=o 3월 채권 발행 19.54조원 march bond issuance 19.54tn krw 연합뉴스 yonhap news https://m.korean-vibe.com/news/newsview.php?ncode=179528853429716", "topic": ["중동발 유가 충격에 국고 수익률 급등", "1분기 일반채 발행 34.52조원, 전년 대비 24% 감소"], "topic_en": ["KTB yields spiked on the Middle East oil shock", "Q1 regular bond issuance 34.52tn KRW, down 24% year on year"], "sources": [{"topic": "1분기 일반채 발행 24% 급감", "topic_en": "Q1 regular bond issuance plunges 24%", "outlet": "서울경제", "outlet_en": "Seoul Economic Daily", "url": "https://en.sedaily.com/news/2026/03/30/corporate-bond-issuance-plunges-24-percent-as-rates-spike"}, {"topic": "3월 금융시장 동향", "topic_en": "March financial market trends", "outlet": "한국은행", "outlet_en": "Bank of Korea", "url": "https://www.korea.net/Government/Briefing-Room/Press-Releases/view?articleId=8644&insttCode=A110427&type=O"}, {"topic": "3월 채권 발행 19.54조원", "topic_en": "March bond issuance 19.54tn KRW", "outlet": "연합뉴스", "outlet_en": "Yonhap News", "url": "https://m.korean-vibe.com/news/newsview.php?ncode=179528853429716"}]}, {"id": "jr-default", "title": "4/27 JR글로벌리츠 부도", "title_en": "Apr 27 JR Global REIT Default", "date_label": "2026년 4월 27일", "date_label_en": "April 27, 2026", "search": "4/27 jr글로벌리츠 부도 apr 27 jr global reit default 2026년 4월 27일 april 27, 2026 타리츠는 59.3→64.9bp로 소폭 넓어졌다. 건설업 중앙값 하락 (119.5→64.8bp)은 넓었던 종목들의 거래가 끊긴 구성 효과에 가깝다 (sk에코플랜트 120.9→101.2bp, 현대건설 33.9→25.6bp). 시장 전체 전이는 없었다 other reits widened slightly, 59.3→64.9bp. the construction median's drop (119.5→64.8bp) is mostly a composition effect: the widest names stopped trading (sk에코플랜트 120.9→101.2bp, 현대건설 33.9→25.6bp). there was no market-wide contagion. 사건 전 20일 중앙값 33.5bp → 사건 후 20일 31.9bp (사건일 34.4bp) median 20d before 33.5bp → 20d after 31.9bp (event day 34.4bp) 부동산업은 이 기간 거래된 민간 발행자가 롯데물산, 한국토지신탁 등 5곳에 그치고 하루 3건 이상 거래일이 거의 없어 별도 선을 그을 수 없었다. real estate could not get its own line: only five private issuers (롯데물산, 한국토지신탁 and others) traded in this window, with almost no days of 3+ trades. jr글로벌리츠 400억 단기채 부도, 상장리츠 첫 회생 신청 등급 a-에서 d로 강등, 소액주주 약 2만 8천 명 jr global reit defaulted on 40bn krw of short-term bonds, the first listed reit to file for rehabilitation rating cut from a- to d, about 28,000 retail shareholders 타리츠·건설업 스프레드 (bp) 타리츠는 jr 제외, 건설업은 건설기계·도로공사 제외. 점선은 시장 전체 중앙값이다. other reits and construction spreads (bp) other reits exclude jr; construction excludes construction machinery and road corporations. the dotted line is the whole-market median. jr글로벌리츠 jr global reit 타리츠, 건설업 other reits, construction jr글로벌리츠 부도, 첫 상장리츠 회생 jr global reit default, first listed reit rehabilitation 아시아경제 asia business daily https://www.asiae.co.kr/en/article/2026043016182113283 4월 채권 발행 22.20조원 april bond issuance 22.20tn krw 연합뉴스 yonhap news https://en.yna.co.kr/view/aen20260601007300320 인상 hike", "topic": ["JR글로벌리츠 400억 단기채 부도, 상장리츠 첫 회생 신청", "등급 A-에서 D로 강등, 소액주주 약 2만 8천 명"], "topic_en": ["JR Global REIT defaulted on 40bn KRW of short-term bonds, the first listed REIT to file for rehabilitation", "Rating cut from A- to D, about 28,000 retail shareholders"], "sources": [{"topic": "JR글로벌리츠 부도, 첫 상장리츠 회생", "topic_en": "JR Global REIT default, first listed REIT rehabilitation", "outlet": "아시아경제", "outlet_en": "Asia Business Daily", "url": "https://www.asiae.co.kr/en/article/2026043016182113283"}, {"topic": "4월 채권 발행 22.20조원", "topic_en": "April bond issuance 22.20tn KRW", "outlet": "연합뉴스", "outlet_en": "Yonhap News", "url": "https://en.yna.co.kr/view/AEN20260601007300320"}]}, {"id": "joongang", "title": "6/12 중앙그룹 위기", "title_en": "Jun 12 JoongAng Group Crisis", "date_label": "2026년 6월 12일", "date_label_en": "June 12, 2026", "search": "6/12 중앙그룹 위기 jun 12 joongang group crisis 2026년 6월 12일 june 12, 2026 은행만 조금 넓어졌고 (16.9→20.0bp) 일반회사채는 좁아졌다 (45.0→42.7bp). 시장 전체로 번지지 않았다. 언론계는 아래 차트처럼 중앙일보가 3~4월에 이미 340bp대에서 거래됐다 only banks widened slightly (16.9→20.0bp); regular corporates narrowed (45.0→42.7bp). it did not spread to the whole market. in media, as the chart below shows, 중앙일보 was already trading in the 340bp range in march and april. 사건 전 20일 중앙값 32.9bp → 사건 후 20일 35.0bp (사건일 31.2bp) median 20d before 32.9bp → 20d after 35.0bp (event day 31.2bp) jtbc 206억 부도, 중앙그룹 계열사 5곳 회생 신청 그룹 부채 약 2.75조원, 등급 d·ccc·b-로 강등 jtbc defaulted on 20.6bn krw, five joongang group affiliates filed for rehabilitation group debt about 2.75tn krw, ratings cut to d, ccc and b- 언론계 스프레드 (2026년 전체, bp) 중앙일보는 3~4월에 이미 320~366bp대에서 거래되며 위기 전부터 스트레스를 반영했고, 6월 전후로는 거래가 끊겼다. sbs는 거래일이 6일뿐이라 큰 파란 마름모로 표시했다. 점선은 시장 전체 중앙값이다. media spreads (full-year 2026, bp) 중앙일보 already traded in the 320-366bp range in march and april, pricing stress well before the crisis, and stopped trading around june. sbs traded on only six days, so it is shown as large blue diamonds. the dotted line is the whole-market median. 중앙그룹 (에스엘엘중앙, 중앙일보) joongang group (sll joongang, joongang ilbo) sbs (언론 피어) sbs (media peer) 중앙그룹 투기등급 강등 joongang group cut to speculative grade 연합인포맥스 yonhap infomax https://en.infomaxai.com/news/articleview.html?idxno=125357 중앙그룹 연쇄 부도·회생 joongang group serial defaults and rehabilitation filings 연합인포맥스 yonhap infomax https://en.infomaxai.com/news/articleview.html?idxno=126185 상반기 순발행 2016년 이후 최저 first-half net issuance lowest since 2016 매일경제 maeil business newspaper https://www.mk.co.kr/en/stock/12090707 인상 hike 인상 hike", "topic": ["JTBC 206억 부도, 중앙그룹 계열사 5곳 회생 신청", "그룹 부채 약 2.75조원, 등급 D·CCC·B-로 강등"], "topic_en": ["JTBC defaulted on 20.6bn KRW, five JoongAng Group affiliates filed for rehabilitation", "Group debt about 2.75tn KRW, ratings cut to D, CCC and B-"], "sources": [{"topic": "중앙그룹 투기등급 강등", "topic_en": "JoongAng Group cut to speculative grade", "outlet": "연합인포맥스", "outlet_en": "Yonhap Infomax", "url": "https://en.infomaxai.com/news/articleView.html?idxno=125357"}, {"topic": "중앙그룹 연쇄 부도·회생", "topic_en": "JoongAng Group serial defaults and rehabilitation filings", "outlet": "연합인포맥스", "outlet_en": "Yonhap Infomax", "url": "https://en.infomaxai.com/news/articleView.html?idxno=126185"}, {"topic": "상반기 순발행 2016년 이후 최저", "topic_en": "First-half net issuance lowest since 2016", "outlet": "매일경제", "outlet_en": "Maeil Business Newspaper", "url": "https://www.mk.co.kr/en/stock/12090707"}]}, {"id": "summer", "title": "7/16 인상 ~ 9/15 고점", "title_en": "Jul 16 Hike to Sep 15 Peak", "date_label": "2026년 7월 16일 ~ 9월 15일", "date_label_en": "July 16 - September 15, 2026", "search": "7/16 인상 ~ 9/15 고점 jul 16 hike to sep 15 peak 2026년 7월 16일 ~ 9월 15일 july 16 - september 15, 2026 긴축 국면 전체로 보면 시장 중앙값은 32.5→37.3bp로 소폭 넓어졌고, 은행 (10.6→34.2bp)과 일반회사채 (46.1→50.2bp)는 넓어졌다. 중간에 7/16 당일 40.4bp로 튀고 9/15 당일 30.0bp로 좁아지는 등락이 있었다 across the tightening phase, the market median widened slightly, 32.5→37.3bp, with banks (10.6→34.2bp) and regular corporates (46.1→50.2bp) wider. in between, it spiked to 40.4bp on jul 16 itself and narrowed to 30.0bp on sep 15. 윈도우 앞 20일 중앙값 32.7bp → 뒤 20일 42.8bp (7/16 당일 40.4bp, 9/15 당일 30.0bp) median, first 20d of window 32.7bp → last 20d 42.8bp (jul 16 itself 40.4bp, sep 15 itself 30.0bp) 기준금리 2.50%→2.75% 첫 인상 (7/16), 3.00% 두 번째 인상 (8/27) aa- 3년물 4.750% 연중 최고 (9/15), 9~10월 만기 13.47조원 first hike 2.50% to 2.75% (jul 16), second hike to 3.00% (aug 27) aa- 3y at 4.750%, a year high (sep 15); 13.47tn krw maturing in sep-oct 회사채 (상업은행채, 일반회사채) corporate bonds (commercial bank bonds, regular corporates) 국고채권 korea treasury bonds 기준금리 2.75% 첫 인상 first hike to 2.75% 한국은행 bank of korea https://www.bok.or.kr/eng/bbs/e0000634/view.do?nttid=11062944&searchcnd=1&searchkwd&depth2=400417&depth3=400423&depth=400423&pageunit=10&pageindex=1&programtype=newsdataeng&menuno=400423&oldmenuno=400423 기준금리 3.00% 두 번째 인상 second hike to 3.00% sbs sbs https://news.sbs.co.kr/english/article.do?news_id=n1008725743 7월 스프레드 67.5bp에서 72.0bp로 확대 july spreads widen from 67.5bp to 72.0bp 이데일리 edaily https://en.edaily.co.kr/news/eda202608025023/ 9~10월 만기 13.47조원 13.47tn krw maturing in sep-oct 연합인포맥스 yonhap infomax https://en.infomaxai.com/news/articleview.html?idxno=138173 aa- 3년물 연중 최고 4.750% aa- 3y at a year-high 4.750% 이데일리 edaily https://en.edaily.co.kr/news/eda202609185678/ 인상 hike 인상 hike 고점 peak", "topic": ["기준금리 2.50%→2.75% 첫 인상 (7/16), 3.00% 두 번째 인상 (8/27)", "AA- 3년물 4.750% 연중 최고 (9/15), 9~10월 만기 13.47조원"], "topic_en": ["First hike 2.50% to 2.75% (Jul 16), second hike to 3.00% (Aug 27)", "AA- 3Y at 4.750%, a year high (Sep 15); 13.47tn KRW maturing in Sep-Oct"], "sources": [{"topic": "기준금리 2.75% 첫 인상", "topic_en": "First hike to 2.75%", "outlet": "한국은행", "outlet_en": "Bank of Korea", "url": "https://www.bok.or.kr/eng/bbs/E0000634/view.do?nttId=11062944&searchCnd=1&searchKwd&depth2=400417&depth3=400423&depth=400423&pageUnit=10&pageIndex=1&programType=newsDataEng&menuNo=400423&oldMenuNo=400423"}, {"topic": "기준금리 3.00% 두 번째 인상", "topic_en": "Second hike to 3.00%", "outlet": "SBS", "outlet_en": "SBS", "url": "https://news.sbs.co.kr/english/article.do?news_id=N1008725743"}, {"topic": "7월 스프레드 67.5bp에서 72.0bp로 확대", "topic_en": "July spreads widen from 67.5bp to 72.0bp", "outlet": "이데일리", "outlet_en": "Edaily", "url": "https://en.edaily.co.kr/news/eda202608025023/"}, {"topic": "9~10월 만기 13.47조원", "topic_en": "13.47tn KRW maturing in Sep-Oct", "outlet": "연합인포맥스", "outlet_en": "Yonhap Infomax", "url": "https://en.infomaxai.com/news/articleView.html?idxno=138173"}, {"topic": "AA- 3년물 연중 최고 4.750%", "topic_en": "AA- 3Y at a year-high 4.750%", "outlet": "이데일리", "outlet_en": "Edaily", "url": "https://en.edaily.co.kr/news/eda202609185678/"}]}, {"id": "kofr-loans", "title": "10/26 KOFR 기반 기업대출 출시", "title_en": "Oct 26 KOFR-Based Corporate Loans Launch", "date_label": "2026년 10월 26일 (사전 베이스라인)", "date_label_en": "October 26, 2026 (pre-event baseline)", "search": "10/26 kofr 기반 기업대출 출시 oct 26 kofr-based corporate loans launch 2026년 10월 26일 (사전 베이스라인) october 26, 2026 (pre-event baseline) 사전 카드다. 사건 후 판정은 사건 후 20거래일의 중앙값이 쌓인 뒤 확정한다 this is a pre-event card. the post-event verdict will be finalized once 20 post-event trading days of medians are on record. 사건 전 20일 시장 중앙값 42.8bp (데이터 마지막 거래일 2026-11-26, 사건 후 구간은 거래일이 쌓이는 대로 추가) market median, 20d before the event 42.8bp (last data trading day 2026-11-26; the post-event window is added as trading days accumulate) 이 카드는 최근 60거래일 사전 베이스라인이다. 사건 후 60거래일 차트와 전후 20일 중앙값 판정 수치는 사건 후 데이터가 쌓이는 대로 업데이트한다. this card is a pre-event baseline over the latest 60 trading days. the post-event 60-day chart and the 20-day pre/post median verdict figures will be updated as post-event data accumulates. 차트: 사건 전 60거래일, 동일 잔존기간 국고채를 기준으로 한 상업은행채와 일반회사채 스프레드 (bp) 스프레드는 각 채권의 수익률에서 같은 날짜와 같은 잔존기간 구간에 속한 국고채 수익률 중앙값을 뺀 값이다. 검은 가로선은 국고채 기준인 0bp다. 점선은 시장 전체 중앙값이다. 선이 끊긴 구간은 해당 그룹 거래가 없어 중앙값을 못 구한 날이다. 사건일 이후 구간은 거래일이 쌓이는 대로 붙는다. 산업은행과 기업은행이 kofr 기반 기업대출을 시작, 각 5천억원씩 합계 1조원 기준금리는 30일 평균 kofr, 만기 최대 1년, 지방 중소기업 우대금리 적용 가계대출 적용은 아직 논의 중이라 후속 관찰 항목이다 kdb and ibk start kofr-based corporate loans, 500bn krw each, 1tn krw in total benchmark is the 30-day average kofr, maturities up to 1 year, preferential rates for regional smes household loan adoption is still under discussion, a follow-up watch item 정책금융채 스프레드 (bp) 정책금융채는 산업금융채권(산업은행), 중소기업은행(기업은행) 등 정책금융 발행자 기준이다. 대출 주체가 정책금융기관이라 별도 차트로 분리했다. 점선은 시장 전체 중앙값이다. policy bank bond spreads (bp) policy bank bonds are grouped by policy-finance issuers such as 산업은행 (kdb bonds) and 중소기업은행 (ibk). they are charted separately because the lenders here are policy institutions. the dotted line is the whole-market median. 정책금융 (산업은행, 기업은행) policy finance (kdb, ibk bonds) 상업은행채 commercial bank bonds korea launches first kofr-based corporate loans, household rollout pending korea launches first kofr-based corporate loans, household rollout pending 서울경제 seoul economic daily https://en.sedaily.com/finance/2026/10/25/korea-launches-first-kofr-based-corporate-loans-household", "topic": ["산업은행과 기업은행이 KOFR 기반 기업대출을 시작, 각 5천억원씩 합계 1조원", "기준금리는 30일 평균 KOFR, 만기 최대 1년, 지방 중소기업 우대금리 적용", "가계대출 적용은 아직 논의 중이라 후속 관찰 항목이다"], "topic_en": ["KDB and IBK start KOFR-based corporate loans, 500bn KRW each, 1tn KRW in total", "Benchmark is the 30-day average KOFR, maturities up to 1 year, preferential rates for regional SMEs", "Household loan adoption is still under discussion, a follow-up watch item"], "sources": [{"topic": "Korea Launches First KOFR-Based Corporate Loans, Household Rollout Pending", "topic_en": "Korea Launches First KOFR-Based Corporate Loans, Household Rollout Pending", "outlet": "서울경제", "outlet_en": "Seoul Economic Daily", "url": "https://en.sedaily.com/finance/2026/10/25/korea-launches-first-kofr-based-corporate-loans-household"}]}, {"id": "reg-20260904-383", "title": "9/4 현대캐피탈 녹색채권 발행", "title_en": "Sep 4 Hyundai Capital Green Bond Issuance", "date_label": "2026-09-04", "date_label_en": "2026-09-04", "issuer_name": "현대캐피탈", "registered": true, "topic": ["현대캐피탈이 K-택소노미 가이드에 따른 총 3,500억 원 규모의 원화 녹색채권을 발행했다.", "이번 발행으로 현대캐피탈의 국내외 누적 ESG 채권 발행 규모는 10조 8,000억 원에 달하게 됐다."], "topic_en": ["현대캐피탈이 K-택소노미 가이드에 따른 총 3,500억 원 규모의 원화 녹색채권을 발행했다.", "이번 발행으로 현대캐피탈의 국내외 누적 ESG 채권 발행 규모는 10조 8,000억 원에 달하게 됐다."], "sources": [{"topic": "현대캐피탈, 3,500억 원 규모 녹색채권 발행", "topic_en": "현대캐피탈, 3,500억 원 규모 녹색채권 발행", "outlet": "현대자동차그룹", "outlet_en": "Hyundai Motor Group", "url": "https://www.hyundaimotorgroup.com/ko/news/hyundai-capital-green-bond-issuance"}]}, {"id": "reg-20260917-g", "title": "9/17 'K뷰티 순풍'…회사채 시장서 드러난 한국콜마 …", "title_en": "9/17 'K뷰티 순풍'…회사채 시장서 드러난 한국콜마 …", "date_label": "2026-09-17", "date_label_en": "2026-09-17", "issuer_name": "", "registered": true, "topic": ["한국콜마[161890] 회사채의 신용 스프레드가 동일 등급 회사채보다 좁은 상태를 유지하며 더 낮은 금리로 자금을 조달할 수 있는 여건을 만들고 있다는 평가를 받고 있어서다.", "17일 연합인포맥스 발행사별 채권 시가평가(화면번호 4763)에 따르면 지난 16일 민평 4사 기준 한국콜마[161890] 회사채 3년물의 신용 스프레드는 110.8bp(1bp=0.01%포인트)다."], "topic_en": ["한국콜마[161890] 회사채의 신용 스프레드가 동일 등급 회사채보다 좁은 상태를 유지하며 더 낮은 금리로 자금을 조달할 수 있는 여건을 만들고 있다는 평가를 받고 있어서다.", "17일 연합인포맥스 발행사별 채권 시가평가(화면번호 4763)에 따르면 지난 16일 민평 4사 기준 한국콜마[161890] 회사채 3년물의 신용 스프레드는 110.8bp(1bp=0.01%포인트)다."], "sources": [{"topic": "'K뷰티 순풍'…회사채 시장서 드러난 한국콜마 위상", "topic_en": "'K뷰티 순풍'…회사채 시장서 드러난 한국콜마 위상", "outlet": "kbthink.com", "outlet_en": "kbthink.com", "url": "https://kbthink.com/news-list/view.html?newsId=20260917093130005"}]}]};
+window.EVENTS_DATA = {"events": [{"id": "mar-shock", "title": "3월 중동 오일쇼크", "title_en": "March Middle East Oil Shock", "date_label": "2026년 3월", "date_label_en": "March 2026", "topic": ["중동발 유가 충격에 국고 수익률 급등", "1분기 일반채 발행 34.52조원, 전년 대비 24% 감소"], "topic_en": ["KTB yields spiked on the Middle East oil shock", "Q1 regular bond issuance 34.52tn KRW, down 24% year on year"], "sources": [{"topic": "1분기 일반채 발행 24% 급감", "topic_en": "Q1 regular bond issuance plunges 24%", "outlet": "서울경제", "outlet_en": "Seoul Economic Daily", "url": "https://en.sedaily.com/news/2026/03/30/corporate-bond-issuance-plunges-24-percent-as-rates-spike"}, {"topic": "3월 금융시장 동향", "topic_en": "March financial market trends", "outlet": "한국은행", "outlet_en": "Bank of Korea", "url": "https://www.korea.net/Government/Briefing-Room/Press-Releases/view?articleId=8644&insttCode=A110427&type=O"}, {"topic": "3월 채권 발행 19.54조원", "topic_en": "March bond issuance 19.54tn KRW", "outlet": "연합뉴스", "outlet_en": "Yonhap News", "url": "https://m.korean-vibe.com/news/newsview.php?ncode=179528853429716"}]}, {"id": "jr-default", "title": "4/27 JR글로벌리츠 부도", "title_en": "Apr 27 JR Global REIT Default", "date_label": "2026년 4월 27일", "date_label_en": "April 27, 2026", "topic": ["만기 10일짜리 전자단기사채 400억원을 4/27 갚지 못하고 같은 날 회생 신청, 상장리츠 첫 사례", "4월 중순까지 A-였던 등급이 4/28 D로, 남은 공모 무보증사채는 3,200억원"], "topic_en": ["Missed 40bn KRW of 10-day short-term bonds on Apr 27 and filed for rehabilitation the same day, a first for a listed REIT", "Rated A- until mid-April and D by Apr 28, with 320bn KRW of public unsecured bonds outstanding"], "sources": [{"topic": "JR글로벌리츠는 왜 무너졌나", "topic_en": "Why did JR Global REIT collapse?", "outlet": "아시아경제", "outlet_en": "Asia Business Daily", "url": "https://www.asiae.co.kr/en/article/2026043016182113283"}, {"topic": "400억도 못 갚는데 남은 빚 1.7조", "topic_en": "Missed 40bn KRW with 1.7tn KRW of debt left", "outlet": "머니투데이", "outlet_en": "Money Today", "url": "https://www.mt.co.kr/stock/2026/04/28/2026042813234859906"}, {"topic": "JR리츠, 신용평가사의 늦은 경고", "topic_en": "JR REIT and the rating agencies' late warning", "outlet": "머니투데이", "outlet_en": "Money Today", "url": "https://www.mt.co.kr/stock/2026/04/29/2026042914502435502"}, {"topic": "한 달 만에 A에서 D로 추락", "topic_en": "From A to D in a month", "outlet": "이데일리", "outlet_en": "Edaily", "url": "https://marketin.edaily.co.kr/News/Read?newsId=02535446645444984"}, {"topic": "JR 채권값 하루 새 30% 급락", "topic_en": "JR bond price falls 30% in a day", "outlet": "이투데이", "outlet_en": "Etoday", "url": "https://www.etoday.co.kr/news/view/2579972"}, {"topic": "인수단이 되판 JR 공모채, 잔액 3,200억원", "topic_en": "Underwriters resold JR bonds; 320bn KRW outstanding", "outlet": "머니투데이", "outlet_en": "Money Today", "url": "https://www.mt.co.kr/stock/2026/04/29/2026042915270179632"}, {"topic": "반기 검토의견 거절, 개선기간 2027-04-14까지", "topic_en": "Auditor disclaims half-year review; improvement period to Apr 14, 2027", "outlet": "ㅍㅍㅅㅅ", "outlet_en": "PPSS", "url": "https://www.ppss.kr/news/articleView.html?idxno=321531"}, {"topic": "회생 개시 결정 2027-01-13까지 보류", "topic_en": "Decision on commencement deferred to Jan 13, 2027", "outlet": "뉴에라 데일리", "outlet_en": "New Era Daily", "url": "https://newerakorea.com/news/2026/12/348950-20261211000568"}, {"topic": "4월 채권 발행 22.20조원", "topic_en": "April bond issuance 22.20tn KRW", "outlet": "연합뉴스", "outlet_en": "Yonhap News", "url": "https://en.yna.co.kr/view/AEN20260601007300320"}]}, {"id": "joongang", "title": "6/12 중앙그룹 위기", "title_en": "Jun 12 JoongAng Group Crisis", "date_label": "2026년 6월 12일", "date_label_en": "June 12, 2026", "topic": ["JTBC가 6/12 유동화 전자단기사채 206억원을 갚지 못했고, 6/14~15 계열사 5곳이 회생 신청", "그룹 차입금은 2.8조~3.1조원 (보도마다 다름). 중앙일보는 워크아웃 추진, SLL중앙은 신청에서 빠짐"], "topic_en": ["JTBC missed 20.6bn KRW of securitized short-term bonds on Jun 12, and five affiliates filed for rehabilitation on Jun 14-15", "Group borrowings of 2.8-3.1tn KRW (reports differ). JoongAng Ilbo sought a workout; SLL JoongAng did not file"], "sources": [{"topic": "JTBC 등 중앙그룹 5곳 회생 신청", "topic_en": "JTBC and four other JoongAng affiliates file", "outlet": "파이낸셜뉴스", "outlet_en": "Financial News", "url": "https://www.fnnews.com/news/202606152131230419"}, {"topic": "법원, 4개사 회생 개시 결정, JTBC는 자율구조조정", "topic_en": "Court opens proceedings for four affiliates; JTBC gets ARS", "outlet": "세계일보", "outlet_en": "Segye Ilbo", "url": "https://segye.com/newsView/20260630509411"}, {"topic": "JTBC·메가박스 등 5곳 회생 신청", "topic_en": "JTBC, Megabox and others file", "outlet": "한국일보", "outlet_en": "Hankook Ilbo", "url": "https://www.hankookilbo.com/news/article/A2026061514110002960"}, {"topic": "계열사별 공모 회사채와 개인 투자 물량", "topic_en": "Public bonds by affiliate and retail holdings", "outlet": "한국경제", "outlet_en": "Korea Economic Daily", "url": "https://www.hankyung.com/article/2026061576611"}, {"topic": "회생을 비껴간 SLL중앙", "topic_en": "SLL JoongAng stays out of the filing", "outlet": "인베스트조선", "outlet_en": "Invest Chosun", "url": "https://www.investchosun.com/site/data/html_dir/2026/06/16/2026061680100.html"}, {"topic": "JTBC 회생 개시, 2027-01-29까지 회생계획안", "topic_en": "JTBC proceedings open; plan due Jan 29, 2027", "outlet": "세계일보", "outlet_en": "Segye Ilbo", "url": "https://www.segye.com/newsView/20260828506523"}, {"topic": "중앙그룹 투기등급 강등", "topic_en": "JoongAng Group cut to speculative grade", "outlet": "연합인포맥스", "outlet_en": "Yonhap Infomax", "url": "https://en.infomaxai.com/news/articleView.html?idxno=125357"}, {"topic": "중앙그룹 연쇄 부도·회생", "topic_en": "JoongAng Group serial defaults and rehabilitation filings", "outlet": "연합인포맥스", "outlet_en": "Yonhap Infomax", "url": "https://en.infomaxai.com/news/articleView.html?idxno=126185"}, {"topic": "상반기 순발행 2016년 이후 최저", "topic_en": "First-half net issuance lowest since 2016", "outlet": "매일경제", "outlet_en": "Maeil Business Newspaper", "url": "https://www.mk.co.kr/en/stock/12090707"}]}, {"id": "summer", "title": "7/16 인상 ~ 9/15 고점", "title_en": "Jul 16 Hike to Sep 15 Peak", "date_label": "2026년 7월 16일 ~ 9월 15일", "date_label_en": "July 16 - September 15, 2026", "topic": ["기준금리 2.50%→2.75% 첫 인상 (7/16), 3.00% 두 번째 인상 (8/27)", "AA- 3년물 4.750% 연중 최고 (9/15), 9~10월 만기 13.47조원"], "topic_en": ["First hike 2.50% to 2.75% (Jul 16), second hike to 3.00% (Aug 27)", "AA- 3Y at 4.750%, a year high (Sep 15); 13.47tn KRW maturing in Sep-Oct"], "sources": [{"topic": "기준금리 2.75% 첫 인상", "topic_en": "First hike to 2.75%", "outlet": "한국은행", "outlet_en": "Bank of Korea", "url": "https://www.bok.or.kr/eng/bbs/E0000634/view.do?nttId=11062944&searchCnd=1&searchKwd&depth2=400417&depth3=400423&depth=400423&pageUnit=10&pageIndex=1&programType=newsDataEng&menuNo=400423&oldMenuNo=400423"}, {"topic": "기준금리 3.00% 두 번째 인상", "topic_en": "Second hike to 3.00%", "outlet": "SBS", "outlet_en": "SBS", "url": "https://news.sbs.co.kr/english/article.do?news_id=N1008725743"}, {"topic": "7월 스프레드 67.5bp에서 72.0bp로 확대", "topic_en": "July spreads widen from 67.5bp to 72.0bp", "outlet": "이데일리", "outlet_en": "Edaily", "url": "https://en.edaily.co.kr/news/eda202608025023/"}, {"topic": "9~10월 만기 13.47조원", "topic_en": "13.47tn KRW maturing in Sep-Oct", "outlet": "연합인포맥스", "outlet_en": "Yonhap Infomax", "url": "https://en.infomaxai.com/news/articleView.html?idxno=138173"}, {"topic": "AA- 3년물 연중 최고 4.750%", "topic_en": "AA- 3Y at a year-high 4.750%", "outlet": "이데일리", "outlet_en": "Edaily", "url": "https://en.edaily.co.kr/news/eda202609185678/"}]}, {"id": "kofr-loans", "title": "10/26 KOFR 기반 기업대출 출시", "title_en": "Oct 26 KOFR-Based Corporate Loans Launch", "date_label": "2026년 10월 26일", "date_label_en": "October 26, 2026", "topic": ["산업은행과 기업은행이 KOFR 기반 기업대출을 시작, 각 5천억원씩 합계 1조원", "기준금리는 30일 평균 KOFR, 만기 최대 1년, 지방 중소기업 우대금리 적용", "가계대출 적용은 아직 논의 중이라 후속 관찰 항목이다"], "topic_en": ["KDB and IBK start KOFR-based corporate loans, 500bn KRW each, 1tn KRW in total", "Benchmark is the 30-day average KOFR, maturities up to 1 year, preferential rates for regional SMEs", "Household loan adoption is still under discussion, a follow-up watch item"], "sources": [{"topic": "Korea Launches First KOFR-Based Corporate Loans, Household Rollout Pending", "topic_en": "Korea Launches First KOFR-Based Corporate Loans, Household Rollout Pending", "outlet": "서울경제", "outlet_en": "Seoul Economic Daily", "url": "https://en.sedaily.com/finance/2026/10/25/korea-launches-first-kofr-based-corporate-loans-household"}]}, {"id": "reg-20260904-383", "title": "9/4 현대캐피탈 녹색채권 발행", "title_en": "Sep 4 Hyundai Capital Green Bond Issuance", "date_label": "2026-09-04", "date_label_en": "2026-09-04", "issuer_name": "현대캐피탈", "registered": true, "topic": ["현대캐피탈이 K-택소노미 가이드에 따른 총 3,500억 원 규모의 원화 녹색채권을 발행했다.", "이번 발행으로 현대캐피탈의 국내외 누적 ESG 채권 발행 규모는 10조 8,000억 원에 달하게 됐다."], "topic_en": ["현대캐피탈이 K-택소노미 가이드에 따른 총 3,500억 원 규모의 원화 녹색채권을 발행했다.", "이번 발행으로 현대캐피탈의 국내외 누적 ESG 채권 발행 규모는 10조 8,000억 원에 달하게 됐다."], "sources": [{"topic": "현대캐피탈, 3,500억 원 규모 녹색채권 발행", "topic_en": "현대캐피탈, 3,500억 원 규모 녹색채권 발행", "outlet": "현대자동차그룹", "outlet_en": "Hyundai Motor Group", "url": "https://www.hyundaimotorgroup.com/ko/news/hyundai-capital-green-bond-issuance"}]}, {"id": "reg-20260917-g", "title": "9/17 'K뷰티 순풍'…회사채 시장서 드러난 한국콜마 …", "title_en": "9/17 'K뷰티 순풍'…회사채 시장서 드러난 한국콜마 …", "date_label": "2026-09-17", "date_label_en": "2026-09-17", "issuer_name": "", "registered": true, "topic": ["한국콜마[161890] 회사채의 신용 스프레드가 동일 등급 회사채보다 좁은 상태를 유지하며 더 낮은 금리로 자금을 조달할 수 있는 여건을 만들고 있다는 평가를 받고 있어서다.", "17일 연합인포맥스 발행사별 채권 시가평가(화면번호 4763)에 따르면 지난 16일 민평 4사 기준 한국콜마[161890] 회사채 3년물의 신용 스프레드는 110.8bp(1bp=0.01%포인트)다."], "topic_en": ["한국콜마[161890] 회사채의 신용 스프레드가 동일 등급 회사채보다 좁은 상태를 유지하며 더 낮은 금리로 자금을 조달할 수 있는 여건을 만들고 있다는 평가를 받고 있어서다.", "17일 연합인포맥스 발행사별 채권 시가평가(화면번호 4763)에 따르면 지난 16일 민평 4사 기준 한국콜마[161890] 회사채 3년물의 신용 스프레드는 110.8bp(1bp=0.01%포인트)다."], "sources": [{"topic": "'K뷰티 순풍'…회사채 시장서 드러난 한국콜마 위상", "topic_en": "'K뷰티 순풍'…회사채 시장서 드러난 한국콜마 위상", "outlet": "kbthink.com", "outlet_en": "kbthink.com", "url": "https://kbthink.com/news-list/view.html?newsId=20260917093130005"}]}, {"id": "reg-20260202-184", "title": "2/2 초기 기업 자금조달 어려움, 녹색금융으로 풀다", "title_en": "2/2 초기 기업 자금조달 어려움, 녹색금융으로 풀다", "date_label": "2026-02-02", "date_label_en": "2026-02-02", "issuer_name": "신한은행", "registered": true, "topic": ["“신한은행은 2022년 국내 시중은행 최초로 한국형 녹색분류체계 기준을 모두 충족하는 녹색채권 발행에 성공하며 녹색채권 이차보전 금융사로서 선도적 역할을 수행했다.", "이후 환경부 ‘한국형 녹색채권 활성화 이차보전 사업’에 3년 연속 참여해 누적 6000억 원의 한국형 녹색채권을 발행했다."], "topic_en": ["“신한은행은 2022년 국내 시중은행 최초로 한국형 녹색분류체계 기준을 모두 충족하는 녹색채권 발행에 성공하며 녹색채권 이차보전 금융사로서 선도적 역할을 수행했다.", "이후 환경부 ‘한국형 녹색채권 활성화 이차보전 사업’에 3년 연속 참여해 누적 6000억 원의 한국형 녹색채권을 발행했다."], "sources": [{"topic": "초기 기업 자금조달 어려움, 녹색금융으로 풀다", "topic_en": "초기 기업 자금조달 어려움, 녹색금융으로 풀다", "outlet": "hankyung.com", "outlet_en": "hankyung.com", "url": "https://www.hankyung.com/article/202601198940i"}]}]};
 </script>
 <script>
 window.ANALYSIS_DATA = null;
@@ -294,6 +362,34 @@ ko: {
   req_btn: "이 기사 등록 요청하기",
   tab_search: "사건 검색",
   tab_request: "등록 요청",
+  tab_method: "산출 과정",
+  method_link: "산출 과정과 수식 보기",
+  m_title: "국채 수익률곡선에서 사건 카드의 숫자까지",
+  m_intro: "모든 사건 카드에 공통으로 쓰는 계산만 순서대로 적었습니다. \"예\"의 숫자는 설명용으로 지어낸 값입니다.",
+  m1_t: "1. 체결을 만기 구간으로 나누기",
+  m1_d: "그날 장외에서 체결된 채권에서 중복을 빼고, 수익률이 0%보다 크고 30%보다 작은 체결만 씁니다. 잔존기간 (Y년 M개월 D일)을 햇수 τ로 바꿔 3M, 6M, 1Y, 2Y, 3Y, 5Y, 10Y, 20Y, 30Y의 9개 구간 b에 넣습니다.",
+  m1_e: "예: 2년 10개월 남은 채권은 τ = 2.83이라 3Y 구간 (2.5년 초과 4년 이하)에 들어갑니다.",
+  m2_t: "2. 국채 수익률곡선",
+  m2_d: "구간마다 그날 체결된 국고채권 수익률의 중앙값을 구해 만기 순서로 이은 선입니다. C는 곡선의 값 (%), y는 체결 수익률, K는 그날 그 구간의 국고채권 체결 전체입니다. 만기를 보간하지 않습니다. 국고채권 체결이 없는 구간의 채권은 그날 계산에서 빠집니다.",
+  m2_e: "예: 3Y 구간에서 국고채권이 3.86%, 3.87%, 3.90%에 체결됐으면 그날 곡선의 3Y 값은 3.87%입니다.",
+  m2_l: "실제 곡선과 구간 경계 보기",
+  m3_t: "3. 체결마다 스프레드 구하기",
+  m3_d: "체결 수익률에서 같은 날, 같은 구간의 곡선 값을 빼고 100을 곱해 bp로 바꿉니다. 국채를 뺀 값이라서 차트의 0bp 선이 국채입니다.",
+  m3_e: "예: 3Y 구간의 회사채가 4.27%에 체결됐으면 (4.27 − 3.87) × 100 = 40bp입니다.",
+  m4_t: "4. 발행자의 하루 스프레드",
+  m4_d: "발행자 i의 체결 스프레드를 구간마다 중앙값 m으로 줄이고, 구간별 거래대금 A로 가중평균합니다. 하루에 3건 이상 체결된 발행자만 씁니다.",
+  m4_e: "예: 2Y가 30bp (100억원), 3Y가 40bp (300억원)이면 (30 × 100 + 40 × 300) ÷ 400 = 37.5bp입니다.",
+  m5_t: "5. 5일 이동중앙값으로 고르기",
+  m5_d: "하루만 튄 값을 줄이려고, 그 발행자가 거래된 최근 5일 (t₁부터 t₅까지, 당일 포함)의 중앙값을 그날 값으로 씁니다. 거래된 날이 5일이 안 되면 있는 날만 씁니다.",
+  m5_e: "예: 36, 52, 35, 37, 37.5bp이면 37bp입니다. 52bp로 튄 하루는 결과에 거의 영향을 주지 않습니다.",
+  m6_t: "6. 시장과 그룹의 하루 값",
+  m6_d: "그날 값이 있는 발행자들을 모아 중앙값을 구합니다. g가 전체 발행자면 차트의 점선 (시장 중앙값), 상업은행이나 일반기업이면 각 그룹의 선입니다. 거래가 많은 발행자도 한 곳으로 셉니다.",
+  m6_e: "예: 은행 세 곳이 12, 15, 21bp이면 그날 상업은행채는 15bp입니다.",
+  m7_t: "7. 사건 전후 비교",
+  m7_d: "사건일 T는 빼고, 앞 20거래일과 뒤 20거래일의 하루 값에서 각각 중앙값을 구합니다. 카드에 적힌 \"전 20일\"과 \"후 20일\"이 이 값입니다.",
+  m7_e: "실제 값: 4/27 JR글로벌리츠 부도 카드의 시장 중앙값은 33.5bp에서 31.9bp가 됐습니다.",
+  m7_u: "변화가 컸는지는 같은 비교를 데이터의 모든 날에 해 본 결과와 견줍니다. 변화가 이 값 이상인 날이 10% 이하일 때만 평소보다 큰 변화로 봅니다.",
+  m7_n: "하루가 아닌 기간을 다루는 카드 (3월 오일쇼크, 7/16 인상 ~ 9/15 고점)는 기간이 시작되기 전 20거래일과 끝난 뒤 20거래일을 비교합니다. 사건 후 20일이 아직 쌓이지 않은 카드는 쌓인 날수를 함께 적습니다.",
   req_note: "링크와 이메일을 넣고 보내기를 누르면 요청이 접수됩니다. 확인 후 등록됩니다.",
   req_link_ph: "기사 링크",
   req_email_ph: "이메일",
@@ -317,22 +413,30 @@ ko: {
   event_loading: "사건 데이터를 불러오는 중입니다",
   event_load_fail: "사건 데이터를 불러오지 못했습니다. 연결을 확인한 뒤 다시 눌러 주세요.",
   chart_title: "차트: 동일 잔존기간 국고채를 기준으로 한 상업은행채와 일반회사채 스프레드 (bp)",
-  chart_desc: "스프레드는 각 채권의 수익률에서 같은 날짜와 같은 잔존기간 구간에 속한 국고채 수익률 중앙값을 뺀 값이다. 검은 가로선은 국고채 기준인 0bp다. 점선은 시장 전체 중앙값이고 빨간 점선은 기준금리 인상일이다. 선이 끊긴 구간은 해당 그룹 거래가 없어 중앙값을 못 구한 날이다.",
+  chart_desc: "스프레드는 각 채권의 수익률에서 같은 날짜와 같은 잔존기간 구간에 속한 국고채 수익률 중앙값을 뺀 값이다. 검은 가로선은 국고채 기준인 0bp다. 회색 점선은 시장 전체 중앙값이고 세로 점선은 사건일이나 기준금리 인상일이다. 선이 끊긴 구간은 해당 그룹 거래가 없어 중앙값을 못 구한 날이다.",
   benchmark_label: "국고채 기준 0bp",
+  def_link: "국채 기준과 시장 중앙값의 정의 보기",
   lang_btn: "EN",
   nav_logo: "회사채 신용 스프레드 모니터", nav_menu: "메뉴 ▾", nav_monitor: "모니터", nav_trends: "산업별 전체 추이", nav_concepts: "신용평가 개념 가이드",
   nav_structure: "차환 리스크·등급 내 분산", nav_divergence: "신용-주식 괴리", nav_insurance: "보험사 투자자 흐름",
   nav_monthly: "사건별 시장 반응", nav_intraday: "장중 체결 흐름",
   group: { market: "시장 중앙값 (점선)", ktb: "국고채", bank: "상업은행채", corp: "일반회사채" },
-  extra: { market: "시장 중앙값 (점선)", reit: "타리츠", construct: "건설업", estate: "부동산업", sll: "SLL중앙", sbs: "SBS", cb: "중앙일보", policy: "정책금융채" },
+  extra: { market: "시장 중앙값 (점선)", reit: "타리츠", construct: "건설업", estate: "부동산업", sll: "SLL중앙", sbs: "SBS", cb: "중앙일보", policy: "정책금융채", jr: "JR글로벌리츠", jtbc: "JTBC", sllc: "SLL중앙", ilbo: "중앙일보" },
+  rep_timeline: "전개 순서", rep_source: "근거", rep_parties: "당사자", rep_spread: "다른 채권으로 번졌나",
+  rep_limits: "이 카드로 알 수 없는 것", rep_watch: "앞으로 볼 것",
+  rep_p_cols: ["회사", "사건 때 상태", "사건 전 마지막 스프레드", "사건 전 마지막 체결", "공모 회사채"],
+  rep_p_note: "공모 회사채 규모는 언론 보도 기준이다.",
+  rep_s_cols: ["그룹", "전 20일", "후 20일", "변화", "평소에도 이만큼 움직인 비율"],
+  rep_s_note: "비율은 사건과 상관없이 데이터의 모든 날에 같은 비교를 했을 때, 변화가 이 값 이상이었던 경우의 비율이다. 10% 이하면 평소보다 큰 변화로 본다. 괄호는 값이 있는 날수다.",
+  rep_few: "거래 부족", rep_unusual: "평소보다 큼", rep_span: (a, b) => a + " ~ " + b + " 거래 5일의 중앙값", rep_days: n => n + "일",
   intra_title: "장중 체결 흐름 (사건일)",
   intra_amt_axis: "거래대금(억원)",
   intra_yield_axis: "수익률(%)",
   intra_time_axis: "시각",
   intra_scatter_title: "초점 발행자 체결 산포도 (점 크기 = 거래금액)",
-  intra_none: "사건일에 초점과 피어 모두 체결이 없었습니다. 그날 시장 전체 체결은 아래 통계와 같습니다.",
+  intra_none: "이 데이터에는 초점과 피어 모두 사건일 체결이 없습니다. 그날 시장 전체 체결은 위 통계와 같습니다.",
   intra_no_data: "사건일 체결 데이터가 아직 없습니다. 수집이 복구되면 이 자리에 장중 흐름이 붙습니다.",
-  intra_no_focus: "초점 발행자는 사건일에 체결이 없었습니다. 거래가 끊긴 것 자체가 이 사건의 장중 기록입니다.",
+  intra_no_focus: "이 데이터에는 초점 발행자의 사건일 체결이 없습니다. 수익률이 30% 이상인 체결은 빼고 계산하므로, 실제로 거래가 없었다는 뜻은 아닙니다.",
 },
 en: {
   doc_title: "Market Moves by Event — Corporate Bond Credit Spread Monitor",
@@ -348,6 +452,34 @@ en: {
   req_btn: "Request registration for this article",
   tab_search: "Search events",
   tab_request: "Request registration",
+  tab_method: "Method",
+  method_link: "See the calculation steps and formulas",
+  m_title: "From the KTB yield curve to the figures on an event card",
+  m_intro: "Only the calculations shared by every event card, in order. Figures marked \"Example\" are made up for illustration.",
+  m1_t: "1. Sort trades into maturity buckets",
+  m1_d: "Take the day's OTC bond trades, drop duplicates, and keep yields above 0% and below 30%. Remaining maturity (Y years, M months, D days) becomes τ in years, and each trade goes into one of nine buckets b: 3M, 6M, 1Y, 2Y, 3Y, 5Y, 10Y, 20Y, 30Y.",
+  m1_e: "Example: a bond with 2 years 10 months left has τ = 2.83, so it falls in the 3Y bucket (over 2.5 and up to 4 years).",
+  m2_t: "2. KTB yield curve",
+  m2_d: "The median yield of the Korea Treasury Bonds traded that day in each bucket, joined in order of maturity. C is the curve value (%), y a traded yield, and K the set of that day's KTB trades in the bucket. Maturities are not interpolated. If no KTB traded in a bucket, bonds in that bucket are left out that day.",
+  m2_e: "Example: if KTBs in the 3Y bucket traded at 3.86%, 3.87% and 3.90%, the 3Y point on the curve is 3.87%.",
+  m2_l: "See the actual curve and bucket boundaries",
+  m3_t: "3. Spread of each trade",
+  m3_d: "Subtract the curve value for the same day and bucket from the traded yield, then multiply by 100 to get bp. KTBs are what is subtracted, so the 0bp line on the charts is the KTB benchmark.",
+  m3_e: "Example: a corporate bond in the 3Y bucket traded at 4.27% has a spread of (4.27 − 3.87) × 100 = 40bp.",
+  m4_t: "4. An issuer's daily spread",
+  m4_d: "Reduce issuer i's trade spreads to a median m in each bucket, then average the buckets weighted by traded amount A. Only issuers with three or more trades that day are used.",
+  m4_e: "Example: 30bp in 2Y (KRW 10bn) and 40bp in 3Y (KRW 30bn) give (30 × 10 + 40 × 30) ÷ 40 = 37.5bp.",
+  m5_t: "5. Smooth with a 5-day rolling median",
+  m5_d: "To damp one-day jumps, the day's value is the median of the issuer's five most recent days with trades (t₁ to t₅, including the day itself). With fewer than five such days, the available ones are used.",
+  m5_e: "Example: 36, 52, 35, 37 and 37.5bp give 37bp. The one-day jump to 52bp barely affects the result.",
+  m6_t: "6. Daily value for the market and each group",
+  m6_d: "Take the median across all issuers with a value that day. When g is every issuer, this is the dotted market median on the charts; when g is commercial banks or regular corporates, it is that group's line. A heavily traded issuer still counts once.",
+  m6_e: "Example: three banks at 12, 15 and 21bp make commercial bank bonds 15bp that day.",
+  m7_t: "7. Before and after the event",
+  m7_d: "Leave out the event day T and take the median of the daily values over the 20 trading days before it and the 20 after it. These are the \"20d before\" and \"20d after\" figures on the cards.",
+  m7_e: "Actual figures: on the Apr 27 JR Global REIT default card, the market median went from 33.5bp to 31.9bp.",
+  m7_u: "To judge whether a change is large, the same comparison is run on every day in the data. A change counts as unusual only when 10% of those days or fewer moved at least as much.",
+  m7_n: "Cards that cover a period instead of one day (the March oil shock, Jul 16 hike to Sep 15 peak) compare the 20 trading days before the period with the 20 after it. A card whose 20 days after are not complete yet states how many it has.",
   req_note: "Enter the article link and your email, then press send. Each request is checked before it is registered.",
   req_link_ph: "Article link",
   req_email_ph: "Email",
@@ -371,22 +503,30 @@ en: {
   event_loading: "Loading event data",
   event_load_fail: "Could not load the event data. Check the connection and try again.",
   chart_title: "Chart: Commercial bank and regular corporate spreads versus maturity-matched KTBs (bp)",
-  chart_desc: "Each spread is a bond yield minus the median KTB yield in the same date and remaining-maturity bucket. The black horizontal line is the KTB benchmark at 0 bp. The dotted line is the whole-market median, and the red dotted lines mark policy rate hike days. Gaps are days when a group had no trades to compute a median.",
+  chart_desc: "Each spread is a bond yield minus the median KTB yield in the same date and remaining-maturity bucket. The black horizontal line is the KTB benchmark at 0 bp. The grey dotted line is the whole-market median, and the vertical dashed lines mark the event day or policy rate hike days. Gaps are days when a group had no trades to compute a median.",
   benchmark_label: "KTB benchmark, 0 bp",
+  def_link: "How the KTB benchmark and market median are defined",
   lang_btn: "한",
   nav_logo: "Corporate Bond Credit Monitor", nav_menu: "Menu ▾", nav_monitor: "Monitor", nav_trends: "All trends by industry", nav_concepts: "Credit concepts guide",
   nav_structure: "Refinancing & dispersion", nav_divergence: "Credit-equity divergence", nav_insurance: "Insurer flows",
   nav_monthly: "Market moves by event", nav_intraday: "Intraday trade flow",
   group: { market: "Market median (dotted)", ktb: "KTB", bank: "Commercial bank bonds", corp: "Regular corporates" },
-  extra: { market: "Market median (dotted)", reit: "Other REITs", construct: "Construction", estate: "Real estate", sll: "SLL JoongAng", sbs: "SBS", cb: "JoongAng Ilbo", policy: "Policy bank bonds" },
+  extra: { market: "Market median (dotted)", reit: "Other REITs", construct: "Construction", estate: "Real estate", sll: "SLL JoongAng", sbs: "SBS", cb: "JoongAng Ilbo", policy: "Policy bank bonds", jr: "JR Global REIT", jtbc: "JTBC", sllc: "SLL JoongAng", ilbo: "JoongAng Ilbo" },
+  rep_timeline: "Timeline", rep_source: "Source", rep_parties: "The issuers involved", rep_spread: "Did it spread to other bonds?",
+  rep_limits: "What this card cannot tell", rep_watch: "What to watch",
+  rep_p_cols: ["Issuer", "Status", "Last spread before", "Last trade before", "Public bonds"],
+  rep_p_note: "Public bond amounts are as reported in the press.",
+  rep_s_cols: ["Group", "20d before", "20d after", "Change", "How often it moves this much"],
+  rep_s_note: "The share is how often the same comparison, placed on every day in the data regardless of events, gives a change at least this large. 10% or less counts as unusual. Parentheses show the number of days with a value.",
+  rep_few: "Too few trades", rep_unusual: "unusual", rep_span: (a, b) => "median of 5 traded days, " + a + " to " + b, rep_days: n => n + "d",
   intra_title: "Intraday Trade Flow (event day)",
   intra_amt_axis: "Amount (KRW 100M)",
   intra_yield_axis: "Yield (%)",
   intra_time_axis: "Time of day",
   intra_scatter_title: "Focus issuer trade prints (dot size = amount)",
-  intra_none: "Neither the focus nor the peers traded on the event day. The market-wide count for that day is in the statistics below.",
+  intra_none: "This data has no event-day trades for either the focus or the peers. The market-wide count for that day is in the statistics above.",
   intra_no_data: "There is no trade data for the event day yet. The intraday flow will be attached here once collection recovers.",
-  intra_no_focus: "The focus issuer had no trades on the event day. The absence of trading is itself this event's intraday record.",
+  intra_no_focus: "This data has no event-day trades for the focus issuer. Trades at yields of 30% or more are excluded, so this does not mean that nothing traded.",
 }
 };
 let LANG = localStorage.getItem('bond-lang') || 'ko';
@@ -417,6 +557,7 @@ function paintEventStub(ev) {
   document.getElementById('topicList').innerHTML = '';
   document.getElementById('verdictLine').textContent = '';
   document.getElementById('statsLine').textContent = '';
+  renderReport({});
   document.getElementById('chartTitle').textContent = t('chart_title');
   document.getElementById('chartDesc').textContent = t('chart_desc');
   document.getElementById('srcList').innerHTML = '';
@@ -535,11 +676,31 @@ document.addEventListener('click', e => {
   if (!e.target.closest('.search-wrap')) searchDrop.style.display = 'none';
 });
 function setMode(mode) {
-  const isSearch = mode === 'search';
-  document.getElementById('searchPanel').style.display = isSearch ? 'block' : 'none';
-  document.getElementById('reqWrap').style.display = isSearch ? 'none' : 'block';
-  document.getElementById('tabSearchBtn').classList.toggle('active', isSearch);
-  document.getElementById('tabRequestBtn').classList.toggle('active', !isSearch);
+  const wrap = document.querySelector('.wrap');
+  const wasMethod = wrap.classList.contains('method-mode');
+  [['search', 'searchPanel', 'tabSearchBtn'], ['request', 'reqWrap', 'tabRequestBtn'],
+   ['method', 'methodPanel', 'tabMethodBtn']].forEach(([m, panel, tab]) => {
+    document.getElementById(panel).style.display = m === mode ? 'block' : 'none';
+    document.getElementById(tab).classList.toggle('active', m === mode);
+  });
+  wrap.classList.toggle('method-mode', mode === 'method');
+  if (mode !== 'method') {
+    if (window.location.hash === '#method') {
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+    // Charts drawn while the card was hidden have no width until resized.
+    if (wasMethod) window.dispatchEvent(new Event('resize'));
+  }
+}
+// #method opens the calculation tab, so it can be linked and the back
+// button leaves it.
+function syncMethodHash() {
+  if (window.location.hash === '#method') {
+    setMode('method');
+    window.scrollTo(0, 0);
+  } else if (document.querySelector('.wrap').classList.contains('method-mode')) {
+    setMode('search');
+  }
 }
 function openRequestForm(prefill) {
   if (prefill) document.getElementById('reqLink').value = prefill;
@@ -669,6 +830,9 @@ async function sendRequest() {
 }
 document.getElementById('tabSearchBtn').addEventListener('click', () => setMode('search'));
 document.getElementById('tabRequestBtn').addEventListener('click', () => setMode('request'));
+document.getElementById('tabMethodBtn').addEventListener('click', () => { window.location.hash = 'method'; });
+window.addEventListener('hashchange', syncMethodHash);
+syncMethodHash();
 document.getElementById('reqSend').addEventListener('click', sendRequest);
 const GROUP_STYLE = {
   market: { width: 2, color: '#666', dash: 'dot' },
@@ -683,6 +847,10 @@ const EXTRA_STYLE = {
   sll: { width: 2, color: '#dc2626' },
   sbs: { width: 2, color: '#2563eb' },
   cb: { width: 2, color: '#dc2626' },
+  jr: { width: 2, color: '#dc2626' },
+  jtbc: { width: 2, color: '#dc2626' },
+  sllc: { width: 2, color: '#ca8a04' },
+  ilbo: { width: 2, color: '#9333ea' },
   policy: { width: 2, color: '#0e7490' },
 };
 function isSparseSeries(y) {
@@ -696,7 +864,8 @@ function isSparseSeries(y) {
     if ((prev === null || prev === undefined) &&
         (next === null || next === undefined)) isolated += 1;
   });
-  return observed > 0 && observed / y.length <= 0.10 && isolated >= 3;
+  return observed > 0 && observed / y.length <= 0.10 &&
+         (isolated >= 3 || isolated === observed);
 }
 function extraTrace(k, x, y, name) {
   const style = EXTRA_STYLE[k];
@@ -733,6 +902,42 @@ function pushEventUrl(id) {
   u.searchParams.set('event', id);
   history.pushState(null, '', u);
 }
+function renderReport(ev) {
+  const top = document.getElementById('reportTop');
+  const bottom = document.getElementById('reportBottom');
+  top.innerHTML = '';
+  bottom.innerHTML = '';
+  const r = ev.report;
+  if (!r) return;
+  const h = k => `<h3 class="rep-h">${t(k)}</h3>`;
+  const table = (cols, numFrom, rows) =>
+    '<div class="rep-scroll"><table class="rep-t"><thead><tr>' +
+    cols.map((c, i) => `<th${i >= numFrom ? ' class="num"' : ''}>${c}</th>`).join('') +
+    '</tr></thead><tbody>' + rows.join('') + '</tbody></table></div>';
+  const list = (k, items) => h(k) + '<ul class="rep-l">' +
+    items.map(x => `<li>${loc(x, 'text')}</li>`).join('') + '</ul>';
+  const bp = v => v === null || v === undefined ? '-' : v.toFixed(1) + 'bp';
+  top.innerHTML =
+    h('rep_timeline') + '<ul class="rep-tl">' + r.timeline.map(x =>
+      `<li><time>${x.date}</time><span>${loc(x, 'text')} ` + x.urls.map((u, i) =>
+        `<a href="${u}" target="_blank" rel="noopener">${t('rep_source')}${x.urls.length > 1 ? ' ' + (i + 1) : ''}</a>`).join(' ') +
+      '</span></li>').join('') + '</ul>' +
+    h('rep_parties') + table(t('rep_p_cols'), 99, r.parties.map(p =>
+      `<tr><td><b>${loc(p, 'name')}</b></td><td>${loc(p, 'state')}</td>` +
+      `<td><b>${bp(p.last_bp)}</b><small>${t('rep_span')(p.last_from, p.last_date)}</small></td>` +
+      `<td>${loc(p, 'last_trade')}</td><td>${loc(p, 'bonds')}</td></tr>`)) +
+    `<div class="note">${t('rep_p_note')}</div>` +
+    h('rep_spread') + table(t('rep_s_cols'), 1, r.spread.map(g => {
+      const few = g.read === 'few', odd = g.read === 'unusual';
+      return `<tr><td>${loc(g, 'name')}</td>` +
+        `<td class="num">${bp(g.pre)} (${t('rep_days')(g.n_pre)})</td>` +
+        `<td class="num">${bp(g.post)} (${t('rep_days')(g.n_post)})</td>` +
+        `<td class="num">${few ? '-' : (g.chg > 0 ? '+' : '') + bp(g.chg)}</td>` +
+        `<td class="num${odd ? ' hi' : ''}">${few ? t('rep_few')
+          : Math.round(g.share * 100) + '%' + (odd ? ' (' + t('rep_unusual') + ')' : '')}</td></tr>`;
+    })) + `<div class="note">${t('rep_s_note')}</div>`;
+  bottom.innerHTML = list('rep_limits', r.limits) + list('rep_watch', r.watch);
+}
 function render(id) {
   currentId = id;
   if (id !== 'analyzed-link') {
@@ -764,6 +969,7 @@ function render(id) {
     loc(ev, 'topic').map(x => `<li>${x}</li>`).join('');
   document.getElementById('verdictLine').textContent = loc(ev, 'verdict');
   document.getElementById('statsLine').textContent = loc(ev, 'stats');
+  renderReport(ev);
   document.getElementById('chartTitle').textContent =
     loc(ev, 'chart_title') || t('chart_title');
   document.getElementById('chartDesc').textContent =
@@ -808,6 +1014,9 @@ function render(id) {
       x: mk.date, y: 1, yref: 'paper', text: markerLabel(mk), showarrow: false,
       font: { size: 11, color: mk.color }
     })));
+    // Plotly appends to the div, so the loading text has to go first.
+    Plotly.purge(el);
+    el.innerHTML = '';
     Plotly.newPlot('chart', traces, {
       margin: { t: 20, r: 10, b: 40, l: 50 },
       yaxis: { title: 'bp' }, height: 360,

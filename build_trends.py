@@ -1,5 +1,5 @@
 """Trend page data: 20-trading-day rolling median spread per issuer,
-split into short (<=1Y) / long (>1Y), grouped by industry.
+split into short (3M to 1Y buckets, <=1.5Y) / long (2Y and up), grouped by industry.
 English only (user rule).
 """
 import json
@@ -159,7 +159,7 @@ HTML = """<!DOCTYPE html>
   <div id="marketSection"></div>
   <div id="sections"></div>
   <div class="note" data-i18n="note">20거래일 이동중앙값 기준이라 단기 노이즈가 제거됨.
-  단기 = 잔존기간 1년 이하, 장기 = 1년 초과. 같은 회사의 단기 스프레드가 치솟으면
+  단기 = 3M, 6M, 1Y 구간 (잔존 1.5년 이하), 장기 = 2Y 이상 구간. 같은 회사의 단기 스프레드가 치솟으면
   유동성 경색 신호일 수 있음. 스프레드 = 자사 수익률 − 잔존기간 매칭 국고채 수익률.</div>
 </div>
 <script src="../trends_data.js"></script>
@@ -173,8 +173,8 @@ HTML = """<!DOCTYPE html>
     ko: {
       title: "발행자 스프레드 추이",
       back: "← 오늘자 스프레드 모니터",
-      note: "20거래일 이동중앙값 기준이라 단기 노이즈가 제거됨.\\n  단기 = 잔존기간 1년 이하, 장기 = 1년 초과. 같은 회사의 단기 스프레드가 치솟으면\\n  유동성 경색 신호일 수 있음. 스프레드 = 자사 수익률 − 잔존기간 매칭 국고채 수익률.",
-      short: "단기 (≤1년)", long: "장기 (>1년)", median: "중간값",
+      note: "20거래일 이동중앙값 기준이라 단기 노이즈가 제거됨.\\n  단기 = 3M, 6M, 1Y 구간 (잔존 1.5년 이하), 장기 = 2Y 이상 구간. 같은 회사의 단기 스프레드가 치솟으면\\n  유동성 경색 신호일 수 있음. 스프레드 = 자사 수익률 − 잔존기간 매칭 국고채 수익률.",
+      short: "단기 (≤1.5년)", long: "장기 (>1.5년)", median: "중간값",
       mkt_spread: "시장 전체, 회사채 스프레드 (최종호가 기준)",
       mkt_spread_meta: "회사채 무보증 3년 등급별 수익률에서 국고채 3년 수익률을 뺀 값. 체결 기반 발행자 스프레드와는 산출 방식이 다름.",
       mkt_trade: "시장 전체, 회사채 거래대금 (장외)",
@@ -191,8 +191,8 @@ HTML = """<!DOCTYPE html>
     en: {
       title: "Issuer Spread Trends",
       back: "← Today's Spread Monitor",
-      note: "20-trading-day rolling medians filter out short-term noise.\\n  Short = remaining maturity ≤1Y, Long = >1Y. A spike in a company's short-term spread\\n  may signal liquidity stress. Spread = own yield − tenor-matched KTB yield.",
-      short: "Short (≤1Y)", long: "Long (>1Y)", median: "Median",
+      note: "20-trading-day rolling medians filter out short-term noise.\\n  Short = 3M, 6M and 1Y buckets (up to 1.5 years remaining), Long = 2Y and longer. A spike in a company's short-term spread\\n  may signal liquidity stress. Spread = own yield − tenor-matched KTB yield.",
+      short: "Short (≤1.5Y)", long: "Long (>1.5Y)", median: "Median",
       mkt_spread: "Market-wide, corporate bond spread (final quoted yields)",
       mkt_spread_meta: "Unguaranteed 3Y corporate yields by rating minus the 3Y KTB yield. Quoted benchmark yields, computed differently from the trade-based issuer spreads below.",
       mkt_trade: "Market-wide, corporate bond trading value (OTC)",

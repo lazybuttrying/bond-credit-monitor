@@ -68,6 +68,15 @@ OUTLET_EN = {
     "매일경제": "Maeil Business Newspaper",
     "이데일리": "Edaily",
     "SBS": "SBS",
+    "머니투데이": "Money Today",
+    "이투데이": "Etoday",
+    "ㅍㅍㅅㅅ": "PPSS",
+    "뉴에라 데일리": "New Era Daily",
+    "파이낸셜뉴스": "Financial News",
+    "세계일보": "Segye Ilbo",
+    "한국일보": "Hankook Ilbo",
+    "한국경제": "Korea Economic Daily",
+    "인베스트조선": "Invest Chosun",
 }
 
 MARKER_LABEL_EN = {"인상": "Hike", "고점": "Peak", "사건": "Event"}
@@ -82,6 +91,17 @@ def src(outlet, date, topic, url, topic_en=None):
             "url": url}
 
 
+# Card text and its numbers
+# -------------------------
+# Spread figures in verdict_qual, note, extra_desc and report texts are
+# placeholders filled from the series at build time (see card_facts), never
+# typed by hand: typed figures went stale when the data was rebuilt.
+#   {bank}  "16.9→20.0bp"        {bank_pre} {bank_post} {bank_n_pre} {bank_n_post}
+#   {bank_first}  median of the first 20 days of the chart window
+#   aliases in "issuers" work the same way, plus {jr_last_bp} {jr_last_date}
+#   {jr_last_from} {jr_min} {jr_max}
+# "expect" states what the sentence claims about each figure. The build stops
+# when the data no longer supports it, so the sentence gets rewritten.
 EVENTS = [
     {
         "id": "mar-shock",
@@ -106,8 +126,11 @@ EVENTS = [
                 "https://m.korean-vibe.com/news/newsview.php?ncode=179528853429716",
                 "March bond issuance 19.54tn KRW"),
         ],
-        "verdict_qual": "수익률은 뛰었는데 스프레드는 전 그룹이 좁아졌다 (은행 23.8→11.4bp, 일반회사채 53.0→33.3bp). 국고가 더 뛰었다",
-        "verdict_en": "Yields jumped, but spreads narrowed in every group (banks 23.8→11.4bp, regular corporates 53.0→33.3bp). KTBs rose even more.",
+        "verdict_qual": "두 기준이 엇갈렸다. 체결 기준 스프레드는 은행 ({bank})과 일반회사채 ({corp}) 모두 좁아졌지만, 호가 기준 AA- 3년 스프레드는 54.1→65.8bp로 벌어졌다. 신용 여건이 좋아졌다고 읽을 수 없다",
+        "verdict_en": "The two measures disagreed. Traded spreads narrowed for banks ({bank}) and regular corporates ({corp}), but the quoted AA- 3Y spread widened from 54.1bp to 65.8bp. This cannot be read as an improvement in credit.",
+        "expect": {"bank": "narrower", "corp": "narrower"},
+        "note": "수치는 3월 전 20거래일 (1/28~2/27)과 3월 후 20거래일 (4/1~4/28)의 중앙값이다. 두 구간에서 각각 3일 이상 거래된 발행자 192곳 (전체 기간 거래일 30일 이상) 중 136곳이 좁아져, 체결 스프레드 축소는 거래 구성만 바뀐 결과가 아니다. 호가 기준은 금융투자협회 최종호가수익률의 회사채 AA- 3년에서 국고채 3년을 뺀 값이다.",
+        "note_en": "Figures are medians of the 20 trading days before March (Jan 28 to Feb 27) and the 20 after it (Apr 1 to Apr 28). Of 192 issuers that traded on at least three days in each window (and at least 30 days overall), 136 narrowed, so the traded narrowing is not only a change in who traded. The quoted measure is the KOFIA final quoted yield on AA- 3Y corporates minus the 3Y KTB.",
         "intraday": {
             "date": "20260323",
             "date_reason": "3월 중 국고채권 중앙 수익률이 전날보다 가장 크게 뛴 날 (3.559%에서 3.716%로 15.9bp 상승)",
@@ -128,27 +151,97 @@ EVENTS = [
         "date_label_en": "April 27, 2026",
         "window": "around",
         "center": "20260427",
-        "topic": ["JR글로벌리츠 400억 단기채 부도, 상장리츠 첫 회생 신청",
-                  "등급 A-에서 D로 강등, 소액주주 약 2만 8천 명"],
-        "topic_en": ["JR Global REIT defaulted on 40bn KRW of short-term bonds, the first listed REIT to file for rehabilitation",
-                     "Rating cut from A- to D, about 28,000 retail shareholders"],
+        "topic": ["만기 10일짜리 전자단기사채 400억원을 4/27 갚지 못하고 같은 날 회생 신청, 상장리츠 첫 사례",
+                  "4월 중순까지 A-였던 등급이 4/28 D로, 남은 공모 무보증사채는 3,200억원"],
+        "topic_en": ["Missed 40bn KRW of 10-day short-term bonds on Apr 27 and filed for rehabilitation the same day, a first for a listed REIT",
+                     "Rated A- until mid-April and D by Apr 28, with 320bn KRW of public unsecured bonds outstanding"],
         "sources": [
-            src("아시아경제", "2026-04-30", "JR글로벌리츠 부도, 첫 상장리츠 회생",
+            src("아시아경제", "2026-05-04", "JR글로벌리츠는 왜 무너졌나",
                 "https://www.asiae.co.kr/en/article/2026043016182113283",
-                "JR Global REIT default, first listed REIT rehabilitation"),
+                "Why did JR Global REIT collapse?"),
+            src("머니투데이", "2026-04-28", "400억도 못 갚는데 남은 빚 1.7조",
+                "https://www.mt.co.kr/stock/2026/04/28/2026042813234859906",
+                "Missed 40bn KRW with 1.7tn KRW of debt left"),
+            src("머니투데이", "2026-04-29", "JR리츠, 신용평가사의 늦은 경고",
+                "https://www.mt.co.kr/stock/2026/04/29/2026042914502435502",
+                "JR REIT and the rating agencies' late warning"),
+            src("이데일리", "2026-05-02", "한 달 만에 A에서 D로 추락",
+                "https://marketin.edaily.co.kr/News/Read?newsId=02535446645444984",
+                "From A to D in a month"),
+            src("이투데이", "2026-04-28", "JR 채권값 하루 새 30% 급락",
+                "https://www.etoday.co.kr/news/view/2579972",
+                "JR bond price falls 30% in a day"),
+            src("머니투데이", "2026-04-29", "인수단이 되판 JR 공모채, 잔액 3,200억원",
+                "https://www.mt.co.kr/stock/2026/04/29/2026042915270179632",
+                "Underwriters resold JR bonds; 320bn KRW outstanding"),
+            src("ㅍㅍㅅㅅ", "2026-11-17", "반기 검토의견 거절, 개선기간 2027-04-14까지",
+                "https://www.ppss.kr/news/articleView.html?idxno=321531",
+                "Auditor disclaims half-year review; improvement period to Apr 14, 2027"),
+            src("뉴에라 데일리", "2026-12-11", "회생 개시 결정 2027-01-13까지 보류",
+                "https://newerakorea.com/news/2026/12/348950-20261211000568",
+                "Decision on commencement deferred to Jan 13, 2027"),
             src("연합뉴스", "2026-06-02", "4월 채권 발행 22.20조원",
                 "https://en.yna.co.kr/view/AEN20260601007300320",
                 "April bond issuance 22.20tn KRW"),
         ],
-        "verdict_qual": "타리츠는 59.3→64.9bp로 소폭 넓어졌다. 건설업 중앙값 하락 (119.5→64.8bp)은 넓었던 종목들의 거래가 끊긴 구성 효과에 가깝다 (SK에코플랜트 120.9→101.2bp, 현대건설 33.9→25.6bp). 시장 전체 전이는 없었다",
-        "verdict_en": "Other REITs widened slightly, 59.3→64.9bp. The construction median's drop (119.5→64.8bp) is mostly a composition effect: the widest names stopped trading (SK에코플랜트 120.9→101.2bp, 현대건설 33.9→25.6bp). There was no market-wide contagion.",
-        "extra_title": "타리츠·건설업 스프레드 (bp)",
-        "extra_title_en": "Other REITs and Construction Spreads (bp)",
-        "extra_keys": ["reit", "construct"],
-        "extra_desc": "타리츠는 JR 제외, 건설업은 건설기계·도로공사 제외. 점선은 시장 전체 중앙값이다.",
-        "extra_desc_en": "Other REITs exclude JR; construction excludes construction machinery and road corporations. The dotted line is the whole-market median.",
-        "note": "부동산업은 이 기간 거래된 민간 발행자가 롯데물산, 한국토지신탁 등 5곳에 그치고 하루 3건 이상 거래일이 거의 없어 별도 선을 그을 수 없었다.",
-        "note_en": "Real estate could not get its own line: only five private issuers (롯데물산, 한국토지신탁 and others) traded in this window, with almost no days of 3+ trades.",
+        "issuers": {"jr": "제이알글로벌위탁관리부동산투자회사",
+                    "lotte": "롯데건설", "sk": "SK에코플랜트", "hd": "현대건설"},
+        "issuers_from": "20250901",
+        "verdict_qual": "JR글로벌리츠 채권은 등급이 아직 A-이던 2025년 9월부터 {jr_min}~{jr_max}bp에서 거래돼 이미 위험을 반영하고 있었다. 부도 뒤 시장 전체 ({market})와 타리츠 ({reit})의 변화는 평소에도 흔한 폭이라, 다른 회사채로 번졌다는 신호는 없다",
+        "verdict_en": "JR Global REIT bonds had traded at {jr_min}-{jr_max}bp since September 2025, while still rated A-, so the risk was already priced. After the default, the moves in the whole market ({market}) and other REITs ({reit}) were of a size that is common at any time, so there is no sign of spillover to other corporate bonds.",
+        "expect": {"market": "usual", "reit": "usual",
+                   "construct": "narrower", "sk": "narrower",
+                   "hd": "narrower"},
+        "report": {
+            "timeline": [
+                ("2026-04-14", "해외 자산 대출의 현금유보 (캐시트랩) 가능성 공시",
+                 "Disclosed a possible cash trap on its overseas property loan", 1),
+                ("2026-04-17", "만기 10일짜리 전자단기사채 400억원 발행. 한국기업평가 등급전망 '부정적'",
+                 "Issued 40bn KRW of 10-day short-term bonds. Korea Ratings outlook to negative", 1, 2),
+                ("2026-04-20", "한국신용평가, A-에서 BBB+로 강등. 한국기업평가도 4/24 같은 폭으로 강등",
+                 "KIS cut it from A- to BBB+. Korea Ratings made the same cut on Apr 24", 1, 2),
+                ("2026-04-27", "전자단기사채 400억원 미상환, 서울회생법원에 회생 신청",
+                 "Missed the 40bn KRW payment and filed for rehabilitation at the Seoul Bankruptcy Court", 3),
+                ("2026-04-28", "한국기업평가와 한국신용평가가 D로 강등. 6회차 채권 가격 8,859원에서 6,201원으로 하락 (액면 1만원)",
+                 "Korea Ratings and KIS cut it to D. The series 6 bond fell from 8,859 to 6,201 won (par 10,000)", 3, 4),
+            ],
+            "parties": [
+                {"issuer": "jr", "name": "JR글로벌리츠", "name_en": "JR Global REIT",
+                 "state": "4/27 미상환, 회생 신청", "state_en": "Missed payment and filed, Apr 27",
+                 "last_trade": "2026-04-22 (2건, 6억원)", "last_trade_en": "2026-04-22 (2 trades, 0.6bn KRW)",
+                 "bonds": "3,200억원", "bonds_en": "320bn KRW"},
+            ],
+            "spread": ["reit", "construct", "corp", "bank", "market"],
+            "limits": [
+                ("JR의 {jr_last_bp}bp는 부도 직전 시세가 아니다. 거래가 드물어 {jr_last_from}부터 {jr_last_date}까지 거래된 5일의 중앙값이다. 4/22에도 2건이 체결됐지만 하루 3건 기준에 못 미쳐 빠졌다.",
+                 "JR's {jr_last_bp}bp is not the price just before the default. It trades rarely, so this is the median of five trading days from {jr_last_from} to {jr_last_date}. Two trades on Apr 22 fell short of the three-a-day minimum."),
+                ("부도 뒤 JR 체결은 이 데이터에 없다. 수익률이 30% 이상인 체결은 계산에서 빼므로 투매 가격은 잡히지 않는다.",
+                 "JR trades after the default are not in this data. Trades at yields of 30% or more are excluded, so distressed prices do not show."),
+                ("타리츠는 발행자가 적어 사건 후 20일 중 {reit_n_post}일만 값이 있다.",
+                 "Few other REITs issue bonds, so only {reit_n_post} of the 20 days after have a value."),
+                ("건설업 ({construct})은 크게 좁아졌지만 대부분 구성이 바뀐 결과다. 스프레드가 넓은 롯데건설 ({lotte_pre}bp)의 거래일이 {lotte_n_pre}일에서 {lotte_n_post}일로 줄었다. 앞뒤 모두 거래된 SK에코플랜트 ({sk})와 현대건설 ({hd})도 좁아졌다.",
+                 "Construction ({construct}) narrowed sharply, but mostly because its mix changed: Lotte E&C, a wide name ({lotte_pre}bp), went from {lotte_n_pre} trading days to {lotte_n_post}. SK ecoplant ({sk}) and Hyundai E&C ({hd}), which traded on both sides, also narrowed."),
+                ("부동산업은 거래된 민간 발행자가 롯데물산, 한국토지신탁 등 5곳에 그치고 하루 3건 이상 거래일이 거의 없어 비교에서 뺐다.",
+                 "Real estate is left out: only five private issuers (Lotte Property & Development, Korea Land Trust and others) traded, with almost no days of three or more trades."),
+            ],
+            "watch": [
+                ("법원의 회생 개시 결정. 2027-01-13까지 보류했다는 보도가 있다 (뉴에라 데일리, 12/11).",
+                 "The court's decision on commencement, reported as deferred to Jan 13, 2027 (New Era Daily, Dec 11)."),
+                ("해외 대주단과의 협의. 현금유보를 풀려면 약 7,830만유로를 먼저 갚아야 한다.",
+                 "Talks with the overseas lenders. Lifting the cash trap needs an early repayment of about EUR 78.3m."),
+                ("상장 유지 여부. 거래소가 준 개선기간은 2027-04-14까지다.",
+                 "Whether it stays listed. The exchange's improvement period runs to Apr 14, 2027."),
+                ("타리츠 스프레드가 {reit_post}bp에서 더 벌어지는지.",
+                 "Whether other REIT spreads widen beyond {reit_post}bp."),
+            ],
+        },
+        "extra_title": "JR글로벌리츠, 타리츠, 건설업 스프레드 (2025년 9월부터, bp)",
+        "extra_title_en": "JR Global REIT, Other REITs and Construction Spreads (from September 2025, bp)",
+        "extra_keys": ["jr", "reit", "construct"],
+        "extra_from": "20250901",
+        "extra_desc": "JR은 하루 3건 이상 거래된 날만 점으로 찍었다. 타리츠는 JR 제외, 건설업은 건설기계·도로공사 제외. 회색 점선은 시장 전체 중앙값, 빨간 점선은 부도일이다.",
+        "extra_desc_en": "JR shows only days with three or more trades. Other REITs exclude JR; construction excludes construction machinery and road corporations. The grey dotted line is the whole-market median and the red dashed line is the default date.",
+        "extra_markers": [{"date": "2026-04-27", "label": "사건", "color": "#dc2626"}],
         "intraday": {
             "date": "20260427",
             "focus_issuers": ["제이알글로벌위탁관리부동산투자회사"],
@@ -167,11 +260,29 @@ EVENTS = [
         "date_label_en": "June 12, 2026",
         "window": "around",
         "center": "20260612",
-        "topic": ["JTBC 206억 부도, 중앙그룹 계열사 5곳 회생 신청",
-                  "그룹 부채 약 2.75조원, 등급 D·CCC·B-로 강등"],
-        "topic_en": ["JTBC defaulted on 20.6bn KRW, five JoongAng Group affiliates filed for rehabilitation",
-                     "Group debt about 2.75tn KRW, ratings cut to D, CCC and B-"],
+        "topic": ["JTBC가 6/12 유동화 전자단기사채 206억원을 갚지 못했고, 6/14~15 계열사 5곳이 회생 신청",
+                  "그룹 차입금은 2.8조~3.1조원 (보도마다 다름). 중앙일보는 워크아웃 추진, SLL중앙은 신청에서 빠짐"],
+        "topic_en": ["JTBC missed 20.6bn KRW of securitized short-term bonds on Jun 12, and five affiliates filed for rehabilitation on Jun 14-15",
+                     "Group borrowings of 2.8-3.1tn KRW (reports differ). JoongAng Ilbo sought a workout; SLL JoongAng did not file"],
         "sources": [
+            src("파이낸셜뉴스", "2026-06-15", "JTBC 등 중앙그룹 5곳 회생 신청",
+                "https://www.fnnews.com/news/202606152131230419",
+                "JTBC and four other JoongAng affiliates file"),
+            src("세계일보", "2026-06-30", "법원, 4개사 회생 개시 결정, JTBC는 자율구조조정",
+                "https://segye.com/newsView/20260630509411",
+                "Court opens proceedings for four affiliates; JTBC gets ARS"),
+            src("한국일보", "2026-06-15", "JTBC·메가박스 등 5곳 회생 신청",
+                "https://www.hankookilbo.com/news/article/A2026061514110002960",
+                "JTBC, Megabox and others file"),
+            src("한국경제", "2026-06-15", "계열사별 공모 회사채와 개인 투자 물량",
+                "https://www.hankyung.com/article/2026061576611",
+                "Public bonds by affiliate and retail holdings"),
+            src("인베스트조선", "2026-06-16", "회생을 비껴간 SLL중앙",
+                "https://www.investchosun.com/site/data/html_dir/2026/06/16/2026061680100.html",
+                "SLL JoongAng stays out of the filing"),
+            src("세계일보", "2026-08-28", "JTBC 회생 개시, 2027-01-29까지 회생계획안",
+                "https://www.segye.com/newsView/20260828506523",
+                "JTBC proceedings open; plan due Jan 29, 2027"),
             src("연합인포맥스", "2026-06-15", "중앙그룹 투기등급 강등",
                 "https://en.infomaxai.com/news/articleView.html?idxno=125357",
                 "JoongAng Group cut to speculative grade"),
@@ -182,20 +293,73 @@ EVENTS = [
                 "https://www.mk.co.kr/en/stock/12090707",
                 "First-half net issuance lowest since 2016"),
         ],
-        "verdict_qual": "은행만 조금 넓어졌고 (16.9→20.0bp) 일반회사채는 좁아졌다 (45.0→42.7bp). 시장 전체로 번지지 않았다. 언론계는 아래 차트처럼 중앙일보가 3~4월에 이미 340bp대에서 거래됐다",
-        "verdict_en": "Only banks widened slightly (16.9→20.0bp); regular corporates narrowed (45.0→42.7bp). It did not spread to the whole market. In media, as the chart below shows, 중앙일보 was already trading in the 340bp range in March and April.",
-        "extra_title": "언론계 스프레드 (2026년 전체, bp)",
-        "extra_title_en": "Media Spreads (full-year 2026, bp)",
-        "extra_keys": ["cb", "sbs"],
-        "extra_desc": "중앙일보는 3~4월에 이미 320~366bp대에서 거래되며 위기 전부터 스트레스를 반영했고, 6월 전후로는 거래가 끊겼다. SBS는 거래일이 6일뿐이라 큰 파란 마름모로 표시했다. 점선은 시장 전체 중앙값이다.",
-        "extra_desc_en": "중앙일보 already traded in the 320-366bp range in March and April, pricing stress well before the crisis, and stopped trading around June. SBS traded on only six days, so it is shown as large blue diamonds. The dotted line is the whole-market median.",
-        "extra_full_year": True,
+        "issuers": {"jtbc": "제이티비씨", "sllc": "에스엘엘중앙",
+                    "ilbo": "중앙일보"},
+        "issuers_from": "20250601",
+        "verdict_qual": "중앙그룹 채권은 사건 전부터 이미 위험을 반영하고 있었다 (JTBC {jtbc_last_bp}bp, SLL중앙 {sllc_last_bp}bp, 중앙일보 {ilbo_last_bp}bp). 사건 뒤 시장 전체 ({market}), 은행 ({bank}), 일반회사채 ({corp})의 변화는 모두 평소에도 흔한 폭이라, 시장 전체로 번졌다는 신호는 없다. 다만 BBB급 이하는 따로 확인하지 못했다",
+        "verdict_en": "JoongAng bonds had already priced the risk before the event (JTBC {jtbc_last_bp}bp, SLL JoongAng {sllc_last_bp}bp, JoongAng Ilbo {ilbo_last_bp}bp). Afterwards the moves in the whole market ({market}), banks ({bank}) and regular corporates ({corp}) were all of a size that is common at any time, so there is no sign of market-wide spillover. BBB and below could not be checked separately.",
+        "expect": {"market": "usual", "bank": "usual", "corp": "usual"},
+        "report": {
+            "timeline": [
+                ("2026-06-12", "JTBC, 유동화 전자단기사채 206억원 미상환",
+                 "JTBC missed 20.6bn KRW of securitized short-term bonds", 0),
+                ("2026-06-14", "중앙홀딩스, 콘텐트리중앙, 중앙피앤아이, 메가박스중앙 회생 신청 (6/15로 적은 보도도 있음)",
+                 "JoongAng Holdings, Contentree JoongAng, JoongAng P&I and Megabox JoongAng filed (some reports say Jun 15)", 1),
+                ("2026-06-15", "JTBC 회생 신청, 나이스신용평가와 한국기업평가가 D로 강등. 중앙일보는 워크아웃 추진 발표",
+                 "JTBC filed and was cut to D by NICE and Korea Ratings. JoongAng Ilbo said it would seek a workout", 2),
+                ("2026-06-30", "법원, 4곳 회생 개시 결정. JTBC는 자율구조조정 (ARS) 승인",
+                 "Court opened proceedings for the four and approved an ARS period for JTBC", 1),
+                ("2026-08-28", "법원, JTBC 회생 개시 결정",
+                 "Court opened proceedings for JTBC", 5),
+            ],
+            "parties": [
+                {"issuer": "jtbc", "name": "JTBC", "name_en": "JTBC",
+                 "state": "6/12 미상환, 6/15 회생 신청", "state_en": "Missed Jun 12, filed Jun 15",
+                 "last_trade": "2026-02-19 (3건, 16억원)", "last_trade_en": "2026-02-19 (3 trades, 1.6bn KRW)",
+                 "bonds": "2,450억원", "bonds_en": "245bn KRW"},
+                {"issuer": "sllc", "name": "SLL중앙", "name_en": "SLL JoongAng",
+                 "state": "회생 신청 안 함", "state_en": "Did not file",
+                 "last_trade": "2026-05-27 (1건, 200억원)", "last_trade_en": "2026-05-27 (1 trade, 20bn KRW)",
+                 "bonds": "1,420억원", "bonds_en": "142bn KRW"},
+                {"issuer": "ilbo", "name": "중앙일보", "name_en": "JoongAng Ilbo",
+                 "state": "워크아웃 추진", "state_en": "Seeking a workout",
+                 "last_trade": "2026-04-28 (21건, 3억원)", "last_trade_en": "2026-04-28 (21 trades, 0.3bn KRW)",
+                 "bonds": "1,370억원", "bonds_en": "137bn KRW"},
+            ],
+            "spread": ["corp", "bank", "market", "sbs"],
+            "limits": [
+                ("당사자 수치는 부도 직전 시세가 아니다. 거래된 최근 5일의 중앙값이라, JTBC {jtbc_last_bp}bp는 {jtbc_last_from}부터 {jtbc_last_date}까지, SLL중앙 {sllc_last_bp}bp는 {sllc_last_from}부터 {sllc_last_date}까지의 값이다.",
+                 "The parties' figures are not prices just before the default. They are medians of the last five trading days: JTBC's {jtbc_last_bp}bp spans {jtbc_last_from} to {jtbc_last_date}, and SLL JoongAng's {sllc_last_bp}bp spans {sllc_last_from} to {sllc_last_date}."),
+                ("먼저 회생을 신청한 4곳은 2026년 2~7월 이 데이터에 체결이 한 건도 없어 스프레드를 구할 수 없다.",
+                 "The four affiliates that filed first have no trades in this data from February to July 2026, so they have no spread."),
+                ("BBB급 이하만 모은 선이 없어 저신용 채권으로 번졌는지는 확인하지 못했다. 한국경제는 BBB- 3년 금리가 10.3%대로 2023년 12월 이후 가장 높다고 보도했다.",
+                 "There is no line for BBB and below, so spillover to weaker credit is not checked. The Korea Economic Daily reported the BBB- 3Y yield at about 10.3%, the highest since December 2023."),
+                ("언론사 피어인 SBS는 사건 전 20일 중 {sbs_n_pre}일, 사건 후 20일 중 {sbs_n_post}일만 값이 있어 비교할 수 없다.",
+                 "SBS, the media peer, has a value on {sbs_n_pre} of the 20 days before and {sbs_n_post} of the 20 days after, so it cannot be compared."),
+            ],
+            "watch": [
+                ("JTBC 회생계획안. 제출 기한은 2027-01-29다.",
+                 "JTBC's rehabilitation plan, due Jan 29, 2027."),
+                ("SLL중앙 매각 여부. 회생 신청은 피했지만 공모 회사채 1,420억원이 남아 있다.",
+                 "Whether SLL JoongAng is sold. It avoided filing but has 142bn KRW of public bonds."),
+                ("중앙일보 워크아웃 진행과 공모 회사채 1,370억원의 처리.",
+                 "JoongAng Ilbo's workout and the treatment of its 137bn KRW of public bonds."),
+                ("그룹 채권이 다시 하루 3건 이상 거래되는지.",
+                 "Whether group bonds trade three or more times a day again."),
+            ],
+        },
+        "extra_title": "중앙그룹 계열사와 SBS 스프레드 (2025년 6월부터, bp)",
+        "extra_title_en": "JoongAng Affiliates and SBS Spreads (from June 2025, bp)",
+        "extra_keys": ["jtbc", "sllc", "ilbo", "sbs"],
+        "extra_from": "20250601",
+        "extra_desc": "하루 3건 이상 거래된 날만 값이 있다. 거래가 드문 발행자는 마름모로 표시했다. 회색 점선은 시장 전체 중앙값, 빨간 점선은 JTBC가 돈을 갚지 못한 날이다.",
+        "extra_desc_en": "Values exist only for days with three or more trades. Issuers that rarely trade are shown as diamonds. The grey dotted line is the whole-market median and the red dashed line is the day JTBC missed its payment.",
         "extra_markers": [{"date": "2026-06-12", "label": "사건", "color": "#dc2626"}],
         "intraday": {
             "date": "20260612",
-            "focus_issuers": ["에스엘엘중앙", "중앙일보"],
-            "focus_label": "중앙그룹 (에스엘엘중앙, 중앙일보)",
-            "focus_label_en": "JoongAng Group (SLL JoongAng, JoongAng Ilbo)",
+            "focus_issuers": ["제이티비씨", "에스엘엘중앙", "중앙일보"],
+            "focus_label": "중앙그룹 (JTBC, SLL중앙, 중앙일보)",
+            "focus_label_en": "JoongAng Group (JTBC, SLL JoongAng, JoongAng Ilbo)",
             "peer_groups": ["sbs"],
             "peer_label": "SBS (언론 피어)",
             "peer_label_en": "SBS (media peer)",
@@ -231,8 +395,10 @@ EVENTS = [
                 "https://en.edaily.co.kr/news/eda202609185678/",
                 "AA- 3Y at a year-high 4.750%"),
         ],
-        "verdict_qual": "긴축 국면 전체로 보면 시장 중앙값은 32.5→37.3bp로 소폭 넓어졌고, 은행 (10.6→34.2bp)과 일반회사채 (46.1→50.2bp)는 넓어졌다. 중간에 7/16 당일 40.4bp로 튀고 9/15 당일 30.0bp로 좁아지는 등락이 있었다",
-        "verdict_en": "Across the tightening phase, the market median widened slightly, 32.5→37.3bp, with banks (10.6→34.2bp) and regular corporates (46.1→50.2bp) wider. In between, it spiked to 40.4bp on Jul 16 itself and narrowed to 30.0bp on Sep 15.",
+        "verdict_qual": "첫 인상 전과 고점 뒤를 비교하면 시장 중앙값은 거의 그대로다 ({market}). 은행 ({bank})과 일반회사채 ({corp})는 넓어졌지만 평소에도 흔한 폭이다. 은행 스프레드는 인상 전에 이미 크게 올라 있었다 (차트 첫 20일 {bank_first}bp, 인상 직전 20일 {bank_pre}bp)",
+        "verdict_en": "Comparing the days before the first hike with those after the peak, the market median is almost unchanged ({market}). Banks ({bank}) and regular corporates ({corp}) widened, but by an amount that is common at any time. Bank spreads had already risen a lot before the hike (first 20 days of the chart {bank_first}bp, last 20 days before the hike {bank_pre}bp).",
+        "expect": {"market": "flat", "bank": ("wider", "usual"),
+                   "corp": ("wider", "usual")},
         "markers": [
             {"date": "2026-07-16", "label": "인상", "color": "#dc2626"},
             {"date": "2026-08-27", "label": "인상", "color": "#dc2626"},
@@ -254,9 +420,10 @@ EVENTS = [
         "id": "kofr-loans",
         "title": "10/26 KOFR 기반 기업대출 출시",
         "title_en": "Oct 26 KOFR-Based Corporate Loans Launch",
-        "date_label": "2026년 10월 26일 (사전 베이스라인)",
-        "date_label_en": "October 26, 2026 (pre-event baseline)",
-        "window": "pre",
+        "date_label": "2026년 10월 26일",
+        "date_label_en": "October 26, 2026",
+        "window": "around",
+        "center": "20261026",
         "topic": ["산업은행과 기업은행이 KOFR 기반 기업대출을 시작, 각 5천억원씩 합계 1조원",
                   "기준금리는 30일 평균 KOFR, 만기 최대 1년, 지방 중소기업 우대금리 적용",
                   "가계대출 적용은 아직 논의 중이라 후속 관찰 항목이다"],
@@ -268,20 +435,17 @@ EVENTS = [
                 "https://en.sedaily.com/finance/2026/10/25/korea-launches-first-kofr-based-corporate-loans-household",
                 "Korea Launches First KOFR-Based Corporate Loans, Household Rollout Pending"),
         ],
-        "verdict_qual": "사전 카드다. 사건 후 판정은 사건 후 20거래일의 중앙값이 쌓인 뒤 확정한다",
-        "verdict_en": "This is a pre-event card. The post-event verdict will be finalized once 20 post-event trading days of medians are on record.",
-        "markers": [],
-        "chart_title": "차트: 사건 전 60거래일, 동일 잔존기간 국고채를 기준으로 한 상업은행채와 일반회사채 스프레드 (bp)",
-        "chart_title_en": "Chart: Commercial bank and regular corporate spreads versus maturity-matched KTBs, 60 trading days before the event (bp)",
-        "chart_desc": "스프레드는 각 채권의 수익률에서 같은 날짜와 같은 잔존기간 구간에 속한 국고채 수익률 중앙값을 뺀 값이다. 검은 가로선은 국고채 기준인 0bp다. 점선은 시장 전체 중앙값이다. 선이 끊긴 구간은 해당 그룹 거래가 없어 중앙값을 못 구한 날이다. 사건일 이후 구간은 거래일이 쌓이는 대로 붙는다.",
-        "chart_desc_en": "Each spread is a bond yield minus the median KTB yield in the same date and remaining-maturity bucket. The black horizontal line is the KTB benchmark at 0 bp. The dotted line is the whole-market median. Gaps are days when a group had no trades to compute a median. The post-event window will be attached as trading days accumulate.",
+        "verdict_qual": "판정을 보류한다. 사건 전 20일과 사건 후 {n_post}일을 비교하면 시장 중앙값 ({market}), 은행 ({bank}), 정책금융채 ({policy}) 모두 넓어졌다. 하지만 {gap_from}부터 {gap_to}까지 체결 데이터가 없어 출시 직후를 볼 수 없으므로, 대출 출시의 영향이라고 말할 수 없다",
+        "verdict_en": "No verdict yet. Comparing the 20 days before with the {n_post} days after, the market median ({market}), banks ({bank}) and policy bank bonds ({policy}) all widened. But there is no trade data between {gap_from} and {gap_to}, so the days right after the launch cannot be seen and this cannot be attributed to the loans.",
+        "expect": {"market": "wider", "bank": "wider", "policy": "wider"},
+        "markers": [{"date": "2026-10-26", "label": "사건", "color": "#dc2626"}],
+        "chart_desc": "스프레드는 각 채권의 수익률에서 같은 날짜와 같은 잔존기간 구간에 속한 국고채 수익률 중앙값을 뺀 값이다. 검은 가로선은 국고채 기준인 0bp다. 회색 점선은 시장 전체 중앙값, 빨간 점선은 대출 출시일이다. {gap_from}부터 {gap_to}까지는 체결 데이터가 없어 비어 있다.",
+        "chart_desc_en": "Each spread is a bond yield minus the median KTB yield in the same date and remaining-maturity bucket. The black horizontal line is the KTB benchmark at 0 bp. The grey dotted line is the whole-market median and the red dashed line is the launch date. {gap_from} to {gap_to} is blank because there is no trade data.",
         "extra_title": "정책금융채 스프레드 (bp)",
         "extra_title_en": "Policy Bank Bond Spreads (bp)",
         "extra_keys": ["policy"],
         "extra_desc": "정책금융채는 산업금융채권(산업은행), 중소기업은행(기업은행) 등 정책금융 발행자 기준이다. 대출 주체가 정책금융기관이라 별도 차트로 분리했다. 점선은 시장 전체 중앙값이다.",
         "extra_desc_en": "Policy bank bonds are grouped by policy-finance issuers such as 산업은행 (KDB bonds) and 중소기업은행 (IBK). They are charted separately because the lenders here are policy institutions. The dotted line is the whole-market median.",
-        "note": "이 카드는 최근 60거래일 사전 베이스라인이다. 사건 후 60거래일 차트와 전후 20일 중앙값 판정 수치는 사건 후 데이터가 쌓이는 대로 업데이트한다.",
-        "note_en": "This card is a pre-event baseline over the latest 60 trading days. The post-event 60-day chart and the 20-day pre/post median verdict figures will be updated as post-event data accumulates.",
         "intraday": {
             "date": "20261026",
             "focus_issuers": ["산업금융채권", "중소기업은행"],
@@ -373,6 +537,14 @@ def _cache_stale(path):
         os.path.abspath(__file__),
     ]
     return any(os.path.getmtime(f) > mt for f in watched)
+
+
+def _groups_missing(path):
+    """True when some day of the cached series lacks a group. The committed
+    cache has such days (see README), and only a full build can fill them."""
+    with open(path) as f:
+        return any(g not in day for day in json.load(f).values()
+                   for g in GROUPS)
 
 
 def load_frames():
@@ -516,6 +688,226 @@ def median(vals):
     return round(v[n // 2] if n % 2 else (v[n // 2 - 1] + v[n // 2]) / 2, 1)
 
 
+EVENT_DAYS = 20       # days compared on each side of an event
+CHART_DAYS = 60       # days charted on each side
+MIN_OBS = 5           # fewer valued days than this on a side: no comparison
+UNUSUAL_SHARE = 0.10  # a change this rare or rarer is called unusual
+GAP_DAYS = 10         # calendar days between trading days that mean missing data
+
+
+def event_span(ev, dates):
+    """(a, b): dates[:a] is before the event and dates[b:] after it.
+
+    An event day with no trade data belongs to neither side, so a == b then.
+    """
+    from bisect import bisect_left, bisect_right
+
+    if ev["window"] == "month":
+        first, last = ev["month"] + "01", ev["month"] + "31"
+    elif ev["window"] == "range":
+        first, last = ev["start_center"], ev["end_center"]
+    else:
+        first = last = ev["center"]
+    return bisect_left(dates, first), bisect_right(dates, last)
+
+
+def usual_share(arr, change, span, post_len):
+    """How often a change at least this large appears with no event in mind:
+    the same comparison placed on every possible day of the series."""
+    hits = total = 0
+    for i in range(EVENT_DAYS, len(arr) - span - post_len + 1):
+        pre = [v for v in arr[i - EVENT_DAYS:i] if v is not None]
+        post = [v for v in arr[i + span:i + span + post_len]
+                if v is not None]
+        if len(pre) < MIN_OBS or len(post) < MIN_OBS:
+            continue
+        total += 1
+        hits += abs(median(post) - median(pre)) >= abs(change) - 1e-9
+    return hits / total if total else None
+
+
+def compare(arr, a, b):
+    """Before/after medians of one daily series around the event span."""
+    pre, post = arr[max(0, a - EVENT_DAYS):a], arr[b:b + EVENT_DAYS]
+    r = {"pre": median(pre), "post": median(post),
+         "n_pre": sum(v is not None for v in pre),
+         "n_post": sum(v is not None for v in post),
+         "chg": None, "share": None, "read": "few"}
+    if r["n_pre"] >= MIN_OBS and r["n_post"] >= MIN_OBS:
+        r["chg"] = round(r["post"] - r["pre"], 1)
+        r["share"] = usual_share(arr, r["chg"], b - a, len(post))
+        r["read"] = ("unusual" if r["share"] is not None
+                     and r["share"] <= UNUSUAL_SHARE else "usual")
+    return r
+
+
+def data_gap(days):
+    """First and last calendar day of the longest hole in a list of trading
+    days, or None when no hole is longer than a holiday."""
+    from datetime import datetime, timedelta
+
+    ts = [datetime.strptime(d, "%Y%m%d") for d in days]
+    holes = [(y - x, x, y) for x, y in zip(ts, ts[1:])
+             if (y - x).days > GAP_DAYS]
+    if not holes:
+        return None
+    _, x, y = max(holes)
+    return ((x + timedelta(days=1)).strftime("%Y-%m-%d"),
+            (y - timedelta(days=1)).strftime("%Y-%m-%d"))
+
+
+def break_gaps(days, series):
+    """Add one empty day where trade data is missing, so the chart shows a
+    break instead of a straight line across the hole."""
+    from datetime import datetime, timedelta
+
+    out_days, out = [], {k: [] for k in series}
+    for i, d in enumerate(days):
+        if i:
+            x = datetime.strptime(days[i - 1], "%Y%m%d")
+            if (datetime.strptime(d, "%Y%m%d") - x).days > GAP_DAYS:
+                out_days.append((x + timedelta(days=1)).strftime("%Y%m%d"))
+                for k in out:
+                    out[k].append(None)
+        out_days.append(d)
+        for k in out:
+            out[k].append(series[k][i])
+    return out_days, out
+
+
+def card_facts(ev, dates, series, analysis):
+    """Every figure a card's text may use, plus the comparisons behind them."""
+    a, b = event_span(ev, dates)
+    facts, comps = {}, {}
+
+    def add(key, arr):
+        c = comps[key] = compare(arr, a, b)
+        facts[key] = f"{c['pre']}→{c['post']}bp"
+        facts.update({f"{key}_{f}": c[f]
+                      for f in ("pre", "post", "n_pre", "n_post")})
+
+    for k in GROUPS:
+        arr = [series[d].get(k) for d in dates]
+        add(k, arr)
+        w0 = max(0, a - CHART_DAYS)
+        facts[k + "_first"] = median(arr[w0:w0 + EVENT_DAYS])
+    lines = {}
+    for alias, issuer in ev.get("issuers", {}).items():
+        by_day = dict(zip(analysis["dates"],
+                          analysis["issuers"][issuer]["s"]))
+        arr = lines[alias] = [by_day.get(d) for d in dates]
+        add(alias, arr)
+        # A published value is a median over the issuer's last five traded
+        # days, so its reach back in time is reported with it.
+        seen = [(d, v) for d, v in zip(dates[:a], arr) if v is not None]
+        facts[alias + "_last_bp"] = seen[-1][1]
+        facts[alias + "_last_date"] = fmt(seen[-1][0])
+        facts[alias + "_last_from"] = fmt(seen[-5:][0][0])
+        recent = [v for d, v in seen if d >= ev.get("issuers_from", "")]
+        facts[alias + "_min"] = min(recent) if recent else None
+        facts[alias + "_max"] = max(recent) if recent else None
+    facts["n_post"] = len(dates[b:b + EVENT_DAYS])
+    gap = data_gap(dates[max(0, a - 1):b + 1])
+    if gap:
+        facts["gap_from"], facts["gap_to"] = gap
+    return facts, comps, lines
+
+
+def check_expect(ev, comps):
+    """Stop the build when a hand-written claim no longer fits the data."""
+    for key, want in ev.get("expect", {}).items():
+        c = comps[key]
+        chg = c["chg"]
+        holds = {"wider": chg is not None and chg > 1.0,
+                 "narrower": chg is not None and chg < -1.0,
+                 "flat": chg is not None and abs(chg) <= 1.0,
+                 "usual": c["read"] == "usual",
+                 "unusual": c["read"] == "unusual"}
+        for w in (want,) if isinstance(want, str) else want:
+            if not holds[w]:
+                raise AssertionError(
+                    f"{ev['id']}: the text says {key} is {w}, but the data "
+                    f"says {c}. Rewrite the sentence, then update expect.")
+
+
+SPREAD_NAMES = {
+    "market": ("시장 전체", "Whole market"),
+    "bank": ("상업은행채", "Commercial bank bonds"),
+    "corp": ("일반회사채", "Regular corporates"),
+    "reit": ("타리츠", "Other REITs"),
+    "construct": ("건설업", "Construction"),
+    "policy": ("정책금융채", "Policy bank bonds"),
+    "sbs": ("SBS (언론사 피어)", "SBS (media peer)"),
+}
+
+
+def report_payload(ev, facts, comps):
+    """Timeline, parties, spillover table, limits and watch list of a card."""
+    rep = ev["report"]
+
+    def pairs(items):
+        return [{"text": ko.format_map(facts), "text_en": en.format_map(facts)}
+                for ko, en in items]
+
+    return {
+        "timeline": [{"date": d, "text": ko, "text_en": en,
+                      "urls": [ev["sources"][i]["url"] for i in srcs]}
+                     for d, ko, en, *srcs in rep["timeline"]],
+        "parties": [dict({k: v for k, v in p.items() if k != "issuer"},
+                         last_bp=facts[p["issuer"] + "_last_bp"],
+                         last_date=facts[p["issuer"] + "_last_date"],
+                         last_from=facts[p["issuer"] + "_last_from"])
+                    for p in rep["parties"]],
+        "spread": [dict(comps[k], name=SPREAD_NAMES[k][0],
+                        name_en=SPREAD_NAMES[k][1]) for k in rep["spread"]],
+        "limits": pairs(rep["limits"]),
+        "watch": pairs(rep["watch"]),
+    }
+
+
+def card_stats(ev, dates, series, comps):
+    """The one-line market figures under the verdict, Korean and English."""
+    a, b = event_span(ev, dates)
+    m = comps["market"]
+    n = len(dates[b:b + EVENT_DAYS])
+    on = lambda d: series[d]["market"]
+    if ev["window"] == "month":
+        mid = median([on(d) for d in dates[a:b]])
+        mo = int(ev["month"][4:])
+        ko = (f"{mo}월 전 20일 시장 중앙값 {m['pre']}bp → {mo}월 후 {n}일 "
+              f"{m['post']}bp ({mo}월 중 {mid}bp)")
+        name = ("January February March April May June July August September "
+                "October November December").split()[mo - 1]
+        en = (f"Market median, 20d before {name} {m['pre']}bp → {n}d after "
+              f"{m['post']}bp (during {name} {mid}bp)")
+    elif ev["window"] == "range":
+        s0, s1 = ev["start_center"], ev["end_center"]
+        lab = [f"{int(d[4:6])}/{int(d[6:])}" for d in (s0, s1)]
+        ko = (f"{lab[0]} 전 20일 시장 중앙값 {m['pre']}bp → {lab[1]} 후 {n}일 "
+              f"{m['post']}bp ({lab[0]} 당일 {on(s0)}bp, "
+              f"{lab[1]} 당일 {on(s1)}bp)")
+        en = (f"Market median, 20d before {lab[0]} {m['pre']}bp → {n}d after "
+              f"{lab[1]} {m['post']}bp ({lab[0]} itself {on(s0)}bp, "
+              f"{lab[1]} itself {on(s1)}bp)")
+    else:
+        day = (f"사건일 {on(dates[a])}bp", f"event day {on(dates[a])}bp") \
+            if b > a else ("사건일 데이터 없음", "no data on the event day")
+        ko = (f"사건 전 20일 시장 중앙값 {m['pre']}bp → 사건 후 {n}일 "
+              f"{m['post']}bp ({day[0]})")
+        en = (f"Market median, 20d before {m['pre']}bp → {n}d after "
+              f"{m['post']}bp ({day[1]})")
+    if n < EVENT_DAYS:
+        ko += ". 사건 후 20일이 쌓이기 전의 잠정치다"
+        en += ". Provisional until 20 days after are on record"
+    if m["share"] is not None:
+        pct = round(m["share"] * 100)
+        ko += (f". 사건과 상관없이 아무 날이나 비교해도 {pct}%는 "
+               f"이만큼 이상 움직인다")
+        en += (f". Placed on any other day, {pct}% of such comparisons move "
+               f"at least this much")
+    return ko, en
+
+
 def intraday_payload(cfg, industry_fn):
     """Event-day intraday flow for the event page: the focus issuer(s) or
     group, plus peer companies (same industry group), from print-level
@@ -607,9 +999,38 @@ def intraday_payload(cfg, industry_fn):
     return out
 
 
-def main():
-    need_series = _cache_stale(SERIES_PATH)
-    need_analysis = _cache_stale(ANALYSIS_PATH)
+def cached_intraday(ev):
+    """The intraday block of the committed payload, with current labels."""
+    with open(os.path.join(EVENTS_DATA_DIR, ev["id"] + ".json"),
+              encoding="utf-8") as f:
+        intra = json.load(f)["intraday"]
+    for k in ("focus_label", "peer_label", "date_reason"):
+        if k in ev["intraday"]:
+            intra[k] = ev["intraday"][k]
+            intra[k + "_en"] = ev["intraday"].get(k + "_en",
+                                                  ev["intraday"][k])
+    return intra
+
+
+def replace_inline_events(path, events):
+    """Swap only the inline event list of a built page, as
+    publish_registered.py does, and leave the rest of the page alone."""
+    with open(path, encoding="utf-8") as f:
+        html = f.read()
+    start = html.index("{", html.index("EVENTS_DATA = "))
+    _, end = json.JSONDecoder().raw_decode(html, start)
+    blob = json.dumps({"events": [event_meta(e) for e in events]},
+                      ensure_ascii=False)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(html[:start] + blob + html[end:])
+
+
+def main(from_cache=False):
+    """from_cache rebuilds only the event cards from the committed caches,
+    for text and layout edits on a machine without the trade files."""
+    need_series = not from_cache and (
+        _cache_stale(SERIES_PATH) or _groups_missing(SERIES_PATH))
+    need_analysis = not from_cache and _cache_stale(ANALYSIS_PATH)
     df = load_frames() if (need_series or need_analysis) else None
     if need_series:
         series = compute_series(df)
@@ -628,82 +1049,37 @@ def main():
         print("loaded cached analysis payload:", len(analysis["issuers"]),
               "issuers")
     dates = sorted(series.keys())
-    build_intraday_months(dates)
-    idx = {d: i for i, d in enumerate(dates)}
-
-    def window_for(ev):
-        if ev["window"] == "month":
-            last = max(d for d in dates if d.startswith(ev["month"]))
-            start = next(i for i, d in enumerate(dates) if d >= "20260101")
-            return dates[start:idx[last] + 61]
-        if ev["window"] == "around":
-            c = idx[ev["center"]]
-            return dates[max(0, c - 60):c + 61]
-        if ev["window"] == "pre":
-            return dates[-60:]
-        c0 = idx[ev["start_center"]]
-        c1 = idx[ev["end_center"]]
-        return dates[max(0, c0 - 60):c1 + 61]
-
+    if not from_cache:
+        build_intraday_months(dates)
     out_events = []
     for ev in EVENTS:
-        win = window_for(ev)
-        s = {k: [series[d][k] for d in win] for k in GROUPS}
+        a, b = event_span(ev, dates)
+        w0 = max(0, a - CHART_DAYS)
+        if ev["window"] == "month":
+            w0 = next(i for i, d in enumerate(dates) if d >= "20260101")
+        w1 = min(len(dates), b + CHART_DAYS)
+        win = dates[w0:w1]
+        facts, comps, lines = card_facts(ev, dates, series, analysis)
+        check_expect(ev, comps)
+        txt = lambda v: v.format_map(facts)
         markers = ev.get("markers")
         if markers is None:
             markers = [{"date": h, "label": "인상", "color": "#dc2626"}
                        for h in ("2026-07-16", "2026-08-27")
                        if h.replace("-", "") in win]
+            if ev["window"] == "around":
+                markers.insert(0, {"date": fmt(ev["center"]), "label": "사건",
+                                   "color": "#dc2626"})
         markers = [dict(m, label_en=MARKER_LABEL_EN.get(m["label"], m["label"]))
                    for m in markers]
-        if ev["window"] == "around":
-            c = idx[ev["center"]]
-            pre = median([series[d]["market"] for d in dates[max(0, c - 20):c]])
-            post = median([series[d]["market"] for d in dates[c + 1:c + 21]])
-            evt_val = series[ev["center"]]["market"]
-            stats = (f"사건 전 20일 중앙값 {pre}bp → 사건 후 20일 {post}bp "
-                     f"(사건일 {evt_val}bp)")
-            stats_en = (f"Median 20d before {pre}bp → 20d after {post}bp "
-                        f"(event day {evt_val}bp)")
-        elif ev["window"] == "month":
-            mar_vals = [series[d]["market"] for d in win
-                        if d.startswith(ev["month"])]
-            stats = (f"3월 한 달 시장 중앙값 {mar_vals[0]}bp → "
-                     f"{mar_vals[-1]}bp")
-            stats_en = (f"Market median through March {mar_vals[0]}bp → "
-                        f"{mar_vals[-1]}bp")
-        elif ev["window"] == "pre":
-            pre = median([series[d]["market"] for d in dates[-20:]])
-            stats = (f"사건 전 20일 시장 중앙값 {pre}bp "
-                     f"(데이터 마지막 거래일 {fmt(dates[-1])}, "
-                     f"사건 후 구간은 거래일이 쌓이는 대로 추가)")
-            stats_en = (f"Market median, 20d before the event {pre}bp "
-                        f"(last data trading day {fmt(dates[-1])}; "
-                        f"the post-event window is added as trading days accumulate)")
-        else:
-            f20 = median([series[d]["market"] for d in win[:20]])
-            l20 = median([series[d]["market"] for d in win[-20:]])
-            stats = (f"윈도우 앞 20일 중앙값 {f20}bp → 뒤 20일 {l20}bp "
-                     f"(7/16 당일 {series['20260716']['market']}bp, "
-                     f"9/15 당일 {series['20260915']['market']}bp)")
-            stats_en = (f"Median, first 20d of window {f20}bp → last 20d {l20}bp "
-                        f"(Jul 16 itself {series['20260716']['market']}bp, "
-                        f"Sep 15 itself {series['20260915']['market']}bp)")
-        # group pre/post (or first/last) diagnostics for verdict writing
-        diag = {}
-        if ev["window"] == "around":
-            c = idx[ev["center"]]
-            for k in ("ktb", "bank", "corp", "reit", "construct", "estate",
-                      "sll", "sbs", "cb"):
-                pre_days = dates[max(0, c - 20):c]
-                post_days = dates[c + 1:c + 21]
-                diag[k] = (median([series[d][k] for d in pre_days]),
-                           median([series[d][k] for d in post_days]),
-                           sum(1 for d in pre_days + post_days
-                               if series[d][k] is None))
+        stats, stats_en = card_stats(ev, dates, series, comps)
         print(f"{ev['id']}: win {win[0]}..{win[-1]} ({len(win)}d) "
               f"markers={[m['date'] for m in markers]}")
-        print(f"  diag: {diag}")
+        for k, c in comps.items():
+            print(f"  {k}: {c}")
+        cdates, cseries = break_gaps(
+            win, {k: [series[d].get(k) for d in win]
+                  for k in ("market", "ktb", "bank", "corp")})
         out = {
             "id": ev["id"], "title": ev["title"],
             "title_en": ev.get("title_en", ev["title"]),
@@ -711,31 +1087,30 @@ def main():
             "date_label_en": ev.get("date_label_en", ev["date_label"]),
             "topic": ev["topic"],
             "topic_en": ev.get("topic_en", ev["topic"]),
-            "sources": ev["sources"], "verdict": ev["verdict_qual"],
-            "verdict_en": ev.get("verdict_en", ev["verdict_qual"]),
+            "sources": ev["sources"], "verdict": txt(ev["verdict_qual"]),
+            "verdict_en": txt(ev.get("verdict_en", ev["verdict_qual"])),
             "stats": stats, "stats_en": stats_en,
-            "dates": [fmt(d) for d in win],
-            "series": {k: s[k] for k in ("market", "ktb", "bank", "corp")},
+            "dates": [fmt(d) for d in cdates],
+            "series": cseries,
             "markers": markers,
         }
-        if ev.get("chart_title"):
-            out["chart_title"] = ev["chart_title"]
-            out["chart_title_en"] = ev.get("chart_title_en", ev["chart_title"])
-        if ev.get("chart_desc"):
-            out["chart_desc"] = ev["chart_desc"]
-            out["chart_desc_en"] = ev.get("chart_desc_en", ev["chart_desc"])
+        for k in ("chart_title", "chart_desc", "note"):
+            if ev.get(k):
+                out[k] = txt(ev[k])
+                out[k + "_en"] = txt(ev.get(k + "_en", ev[k]))
+        if "report" in ev:
+            out["report"] = report_payload(ev, facts, comps)
         if "extra_keys" in ev:
-            if ev.get("extra_full_year"):
-                edates = dates
-                eseries = {k: [series[d][k] for d in edates]
-                           for k in ev["extra_keys"] + ["market"]}
-            else:
-                edates = win
-                eseries = {k: s[k] for k in ev["extra_keys"] + ["market"]}
+            e0 = dates.index(next(d for d in dates if d >= ev["extra_from"])) \
+                if "extra_from" in ev else w0
+            edates, eseries = break_gaps(dates[e0:w1], {
+                k: lines[k][e0:w1] if k in lines
+                else [series[d].get(k) for d in dates[e0:w1]]
+                for k in ev["extra_keys"] + ["market"]})
             out["extra"] = {
-                "title": ev["extra_title"], "desc": ev["extra_desc"],
+                "title": ev["extra_title"], "desc": txt(ev["extra_desc"]),
                 "title_en": ev.get("extra_title_en", ev["extra_title"]),
-                "desc_en": ev.get("extra_desc_en", ev["extra_desc"]),
+                "desc_en": txt(ev.get("extra_desc_en", ev["extra_desc"])),
                 "dates": [fmt(d) for d in edates],
                 "series": eseries,
                 "keys": ev["extra_keys"],
@@ -743,13 +1118,13 @@ def main():
                     m["label"], m["label"]))
                     for m in ev.get("extra_markers", [])],
             }
-        if "note" in ev:
-            out["note"] = ev["note"]
-            out["note_en"] = ev.get("note_en", ev["note"])
         if "intraday" in ev:
             sys.path.insert(0, DATA)
-            import build_issuers as bi
-            intra = intraday_payload(ev["intraday"], bi.industry_of)
+            if from_cache:
+                intra = cached_intraday(ev)
+            else:
+                import build_issuers as bi
+                intra = intraday_payload(ev["intraday"], bi.industry_of)
             out["intraday"] = intra
             print(f"  intraday {intra['date']}: status={intra['status']} "
                   f"focus={intra.get('focus_n')} peer={intra.get('peer_n')} "
@@ -763,6 +1138,11 @@ def main():
                 out_events.append(e)
                 print("registered event merged:", e["id"])
     write_event_files(out_events)
+    if from_cache:
+        replace_inline_events(
+            os.path.join(DATA, "github_pages", "index.html"), out_events)
+        print("rebuilt event cards from the committed caches")
+        return
     tpl = open(os.path.join(MONTHLY_DIR, "template.html"), encoding="utf-8").read()
     payload = json.dumps({"events": [event_meta(e) for e in out_events]},
                          ensure_ascii=False)
@@ -921,5 +1301,6 @@ def build_intraday_months(dates):
     print("intraday data total:", total, "bytes")
     return months
 
+
 if __name__ == "__main__":
-    main()
+    main(from_cache="--from-cache" in sys.argv[1:])
