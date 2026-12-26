@@ -1,0 +1,230 @@
+// Run: node --test request-api/worker.test.mjs
+// Uses an in-memory stand-in for the R2 bucket and a stub for fetch.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import worker from './_worker.js';
+
+const TOKEN = 'a'.repeat(40);
+const DISPATCH = 'https://api.github.com/repos/lazybuttrying/bond-credit-monitor/actions/workflows/check-requests.yml/dispatches';
+
+function fakeR2() {
+  const m = new Map();
+  return {
+    m,
+    async get(k) {
+      if (!m.has(k)) return null;
+      const v = m.get(k);
+      return { text: async () => v };
+    },
+    async put(k, v) { m.set(k, typeof v === 'string' ? v : String(v)); },
+    async list({ prefix = '' } = {}) {
+      return { objects: [...m.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })), truncated: false };
+    },
+  };
+}
+
+function setup(extra = {}) {
+  const env = { REQUESTS: fakeR2(), ...extra };
+  const waits = [];
+  const ctx = { waitUntil: p => waits.push(p) };
+  const call = async (path, { method = 'GET', body, token } = {}) => {
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = 'Bearer ' + token;
+    const res = await worker.fetch(new Request('https://example.test' + path, {
+      method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+    }), env, ctx);
+    const text = await res.text();
+    let parsed = null;
+    try { parsed = JSON.parse(text); } catch (e) { /* an HTML page */ }
+    return { status: res.status, body: parsed, text };
+  };
+  const settle = () => Promise.all(waits.splice(0));
+  return { env, call, settle };
+}
+
+const submit = (call, url = 'https://news.example/a1') =>
+  call('/api/request-event', { method: 'POST', body: { url, email: 'u@example.com', note: 'n' } });
+
+function stubFetch() {
+  const calls = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { calls.push({ url, init }); return new Response('{}'); };
+  return { calls, restore: () => { globalThis.fetch = real; } };
+}
+
+test('a valid request is stored, an invalid one is refused', async () => {
+  const { env, call } = setup();
+  const ok = await submit(call);
+  assert.equal(ok.status, 200);
+  assert.match(ok.body.key, /^requests\/.+\.json$/);
+  assert.ok(env.REQUESTS.m.has(ok.body.key));
+  const bad = await call('/api/request-event', { method: 'POST', body: { url: 'nope', email: 'u@example.com' } });
+  assert.equal(bad.status, 400);
+});
+
+test('the checker workflow is started once per request with the right call, and not when unset', async () => {
+  const f = stubFetch();
+  try {
+    const none = setup();
+    await submit(none.call); await none.settle();
+    assert.equal(f.calls.length, 0, 'no start without GH_DISPATCH_TOKEN');
+
+    const badRepo = setup({ GH_DISPATCH_TOKEN: 't', GH_REPO: 'evil.example/x/../y' });
+    await submit(badRepo.call); await badRepo.settle();
+    assert.equal(f.calls.length, 0, 'a malformed repository name is ignored');
+    const badFlow = setup({ GH_DISPATCH_TOKEN: 't', GH_WORKFLOW: '../x.yml' });
+    await submit(badFlow.call); await badFlow.settle();
+    assert.equal(f.calls.length, 0, 'a malformed workflow name is ignored');
+
+    const s = setup({ GH_DISPATCH_TOKEN: 'ghp_secret' });
+    await submit(s.call); await s.settle();
+    assert.equal(f.calls.length, 1);
+    assert.equal(f.calls[0].url, DISPATCH);
+    assert.equal(f.calls[0].init.method, 'POST');
+    assert.equal(f.calls[0].init.headers.Authorization, 'Bearer ghp_secret');
+    assert.ok(f.calls[0].init.headers['User-Agent'], 'the GitHub API requires a User-Agent');
+    assert.deepEqual(JSON.parse(f.calls[0].init.body), { ref: 'main' });
+  } finally { f.restore(); }
+});
+
+test('starts are capped per hour, and a failing start does not fail the request', async () => {
+  const f = stubFetch();
+  try {
+    const s = setup({ GH_DISPATCH_TOKEN: 't', FIRE_MAX_PER_HOUR: '2' });
+    for (let i = 0; i < 4; i++) {
+      const r = await submit(s.call, 'https://news.example/a' + i);
+      assert.equal(r.status, 200);
+    }
+    await s.settle();
+    assert.equal(f.calls.length, 2);
+
+    globalThis.fetch = async () => { throw new Error('network down'); };
+    const s2 = setup({ GH_DISPATCH_TOKEN: 't' });
+    const r = await submit(s2.call); await s2.settle();
+    assert.equal(r.status, 200);
+  } finally { f.restore(); }
+});
+
+test('the approve token is stored but never returned to the submitter or the public status', async () => {
+  const s = setup({ ADMIN_TOKEN: TOKEN });
+  const r = await submit(s.call);
+  assert.deepEqual(Object.keys(r.body).sort(), ['key', 'ok']);
+  const rec = JSON.parse(s.env.REQUESTS.m.get(r.body.key));
+  assert.ok(rec.approve_token.length >= 32);
+  const st = await s.call('/api/request-status?key=' + r.body.key);
+  assert.equal(st.text.includes(rec.approve_token), false);
+  const admin = await s.call('/api/admin/request?key=' + r.body.key, { token: TOKEN });
+  assert.equal(admin.body.record.approve_token, rec.approve_token, 'the checker needs it for the owner link');
+});
+
+test('approval: the key alone does not approve, a GET only shows a button, a POST approves once', async () => {
+  const s = setup();
+  const key = (await submit(s.call)).body.key;
+  const base = key.slice('requests/'.length);
+  const tok = JSON.parse(s.env.REQUESTS.m.get(key)).approve_token;
+  const url = t => '/api/approve-request?key=' + key + (t === undefined ? '' : '&t=' + t);
+
+  assert.equal((await s.call(url())).status, 403, 'the submitter knows the key but not the token');
+  assert.equal((await s.call(url('x'.repeat(64)))).status, 403);
+  assert.equal((await s.call(url(), { method: 'POST' })).status, 403);
+
+  const page = await s.call(url(tok));
+  assert.equal(page.status, 200);
+  assert.match(page.text, /<form method="post">/);
+  assert.equal(s.env.REQUESTS.m.has('approvals/' + base), false, 'opening the link does not approve');
+
+  const done = await s.call(url(tok), { method: 'POST' });
+  assert.equal(done.status, 200);
+  assert.ok(s.env.REQUESTS.m.has('approvals/' + base));
+  assert.match((await s.call(url(tok))).text, /이미 승인/);
+
+  assert.equal((await s.call('/api/approve-request?key=requests/missing.json&t=' + tok)).status, 404);
+  assert.equal((await s.call('/api/approve-request?key=bad&t=' + tok)).status, 400);
+  assert.equal((await s.call(url(tok), { method: 'PUT' })).status, 405);
+});
+
+test('a request stored before approve tokens existed cannot be approved', async () => {
+  const s = setup();
+  const key = 'requests/2026-11-01T00-00-00-000Z-old000.json';
+  s.env.REQUESTS.m.set(key, JSON.stringify({ article_url: 'https://news.example/old', requester_email: 'u@example.com' }));
+  assert.equal((await s.call('/api/approve-request?key=' + key)).status, 403);
+  assert.equal((await s.call('/api/approve-request?key=' + key + '&t=')).status, 403);
+});
+
+test('the admin API is off without a strong token and needs the bearer token', async () => {
+  const off = setup();
+  assert.equal((await off.call('/api/admin/pending', { token: TOKEN })).status, 404);
+  const weak = setup({ ADMIN_TOKEN: 'short' });
+  assert.equal((await weak.call('/api/admin/pending', { token: 'short' })).status, 404);
+
+  const s = setup({ ADMIN_TOKEN: TOKEN });
+  assert.equal((await s.call('/api/admin/pending')).status, 401);
+  assert.equal((await s.call('/api/admin/pending', { token: 'b'.repeat(40) })).status, 401);
+  assert.equal((await s.call('/api/admin/pending', { token: TOKEN.slice(0, 39) })).status, 401);
+  assert.equal((await s.call('/api/admin/pending', { token: TOKEN })).status, 200);
+});
+
+test('pending lists requests without a verdict and returns their record', async () => {
+  const s = setup({ ADMIN_TOKEN: TOKEN });
+  const a = (await submit(s.call, 'https://news.example/one')).body.key;
+  const b = (await submit(s.call, 'https://news.example/two')).body.key;
+  await s.call('/api/admin/verdict?key=' + a, { method: 'POST', token: TOKEN, body: { status: 'rejected', reason: 'offshore' } });
+  const r = await s.call('/api/admin/pending', { token: TOKEN });
+  assert.deepEqual(r.body.pending.map(p => p.key), [b]);
+  assert.equal(r.body.pending[0].record.article_url, 'https://news.example/two');
+  assert.equal(r.body.pending[0].record.requester_email, 'u@example.com');
+});
+
+test('claim is exclusive, goes stale after 15 minutes, and refuses a decided request', async () => {
+  const s = setup({ ADMIN_TOKEN: TOKEN });
+  const k = (await submit(s.call)).body.key;
+  const claim = () => s.call('/api/admin/claim?key=' + k, { method: 'POST', token: TOKEN });
+  assert.equal((await claim()).body.claimed, true);
+  assert.equal((await claim()).body.claimed, false);
+
+  const base = k.slice('requests/'.length);
+  s.env.REQUESTS.m.set('claims/' + base, JSON.stringify({ claimed_at: new Date(Date.now() - 16 * 60 * 1000).toISOString() }));
+  assert.equal((await claim()).body.claimed, true, 'a stale claim can be taken over');
+
+  await s.call('/api/admin/verdict?key=' + k, { method: 'POST', token: TOKEN, body: { status: 'accepted' } });
+  const after = await claim();
+  assert.equal(after.body.claimed, false);
+  assert.equal(after.body.reason, 'has_verdict');
+  assert.equal((await s.call('/api/admin/claim?key=requests/missing.json', { method: 'POST', token: TOKEN })).status, 404);
+});
+
+test('progress is validated and shown by the public status endpoint while pending', async () => {
+  const s = setup({ ADMIN_TOKEN: TOKEN });
+  const k = (await submit(s.call)).body.key;
+  const post = body => s.call('/api/admin/progress?key=' + k, { method: 'POST', token: TOKEN, body });
+  assert.equal((await post({ steps: [{ id: 'nope', state: 'done' }] })).status, 400);
+  assert.equal((await post({})).status, 400);
+  const ok = await post({ steps: [
+    { id: 'read', state: 'done' }, { id: 'date', state: 'running' },
+    { id: '<img>', state: 'done' }, { id: 'corp', state: 'exploded' },
+  ] });
+  assert.equal(ok.status, 200);
+  const st = await s.call('/api/request-status?key=' + k);
+  assert.equal(st.body.status, 'pending');
+  assert.deepEqual(st.body.progress.steps, [{ id: 'read', state: 'done' }, { id: 'date', state: 'running' }]);
+  assert.equal(st.body.progress.total, 6);
+});
+
+test('a verdict is validated, written once, and returned by the public status endpoint', async () => {
+  const s = setup({ ADMIN_TOKEN: TOKEN });
+  const k = (await submit(s.call)).body.key;
+  const post = body => s.call('/api/admin/verdict?key=' + k, { method: 'POST', token: TOKEN, body });
+  assert.equal((await post({ status: 'maybe' })).status, 400);
+  assert.equal((await s.call('/api/admin/verdict?key=requests/missing.json', { method: 'POST', token: TOKEN, body: { status: 'accepted' } })).status, 404);
+  assert.equal((await s.call('/api/admin/verdict?key=bad', { method: 'POST', token: TOKEN, body: { status: 'accepted' } })).status, 400);
+
+  const ok = await post({ status: 'rejected', reason: 'not_corp', reason_ko: '회사채 아님', reason_en: 'Not a corporate bond event', secret: 'ignored' });
+  assert.equal(ok.status, 200);
+  assert.equal((await post({ status: 'accepted' })).status, 409, 'a decided request keeps its verdict');
+
+  const st = await s.call('/api/request-status?key=' + k);
+  assert.equal(st.body.status, 'rejected');
+  assert.equal(st.body.reason, 'not_corp');
+  assert.equal(st.body.reason_ko, '회사채 아님');
+  assert.equal(JSON.stringify(st.body).includes('ignored'), false);
+});
