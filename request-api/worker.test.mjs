@@ -17,8 +17,15 @@ function fakeR2() {
       return { text: async () => v };
     },
     async put(k, v) { m.set(k, typeof v === 'string' ? v : String(v)); },
-    async list({ prefix = '' } = {}) {
-      return { objects: [...m.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })), truncated: false };
+    // Pages like R2: at most `limit` keys at a time, in key order.
+    async list({ prefix = '', cursor, limit = 1000 } = {}) {
+      const keys = [...m.keys()].filter(k => k.startsWith(prefix)).sort();
+      const from = Number(cursor || 0);
+      const truncated = from + limit < keys.length;
+      return {
+        objects: keys.slice(from, from + limit).map(key => ({ key })),
+        truncated, ...(truncated ? { cursor: String(from + limit) } : {}),
+      };
     },
   };
 }
@@ -136,6 +143,7 @@ test('approval: the key alone does not approve, a GET only shows a button, a POS
   const done = await s.call(url(tok), { method: 'POST' });
   assert.equal(done.status, 200);
   assert.ok(s.env.REQUESTS.m.has('approvals/' + base));
+  assert.match(done.text, /아직 등록되지 않았습니다/, 'approval does not register the event');
   assert.match((await s.call(url(tok))).text, /이미 승인/);
 
   assert.equal((await s.call('/api/approve-request?key=requests/missing.json&t=' + tok)).status, 404);
@@ -191,6 +199,45 @@ test('claim is exclusive, goes stale after 15 minutes, and refuses a decided req
   assert.equal(after.body.claimed, false);
   assert.equal(after.body.reason, 'has_verdict');
   assert.equal((await s.call('/api/admin/claim?key=requests/missing.json', { method: 'POST', token: TOKEN })).status, 404);
+});
+
+test('claim counts the attempts, so the checker can give up', async () => {
+  const s = setup({ ADMIN_TOKEN: TOKEN });
+  const k = (await submit(s.call)).body.key;
+  const claimKey = 'claims/' + k.slice('requests/'.length);
+  for (const n of [1, 2, 3]) {
+    const r = await s.call('/api/admin/claim?key=' + k, { method: 'POST', token: TOKEN });
+    assert.deepEqual([r.body.claimed, r.body.attempts], [true, n]);
+    const c = JSON.parse(s.env.REQUESTS.m.get(claimKey));
+    s.env.REQUESTS.m.set(claimKey, JSON.stringify({ ...c, claimed_at: new Date(Date.now() - 16 * 60 * 1000).toISOString() }));
+  }
+});
+
+test('characters that would break the checker are refused in the link and removed from the note', async () => {
+  const s = setup();
+  const post = body => s.call('/api/request-event', { method: 'POST', body: { url: 'https://e.example/a', email: 'u@example.com', ...body } });
+  for (const url of ['https://e.example/\u0000', 'https://e.example/\ud800', 'https://e.example/\u0085']) {
+    assert.equal((await post({ url })).body.error, 'bad_url');
+  }
+  assert.equal((await post({ email: 'u\ud800@example.com' })).body.error, 'bad_email');
+  const stored = async body => JSON.parse(s.env.REQUESTS.m.get((await post(body)).body.key));
+  assert.equal((await stored({ note: 'a\u0000b\ud800c \ud83d\ude00' })).note, 'a bc \ud83d\ude00', 'a real emoji stays');
+  assert.equal((await stored({ note: 'x'.repeat(999) + '\ud83d\ude00' })).note, 'x'.repeat(999), 'an emoji cut in half goes');
+  assert.equal((await stored({ url: 'Https://E.example/Path' })).article_url, 'https://E.example/Path');
+});
+
+test('pending finds the newest request behind more than 10,000 decided ones, and never hides a cut list', async () => {
+  const s = setup({ ADMIN_TOKEN: TOKEN });
+  for (let i = 0; i < 10001; i++) {
+    const base = 'a' + String(i).padStart(6, '0') + '.json';
+    s.env.REQUESTS.m.set('requests/' + base, '{}');
+    if (i < 10000) s.env.REQUESTS.m.set('verdicts/' + base, '{}');
+  }
+  const r = await s.call('/api/admin/pending', { token: TOKEN });
+  assert.deepEqual(r.body.pending.map(p => p.key), ['requests/a010000.json']);
+
+  s.env.REQUESTS.list = async () => ({ objects: [], truncated: true, cursor: 'again' });
+  assert.equal((await s.call('/api/admin/pending', { token: TOKEN })).status, 500);
 });
 
 test('progress is validated and shown by the public status endpoint while pending', async () => {

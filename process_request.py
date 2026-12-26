@@ -14,10 +14,19 @@ verdict is written only after the email went out, so a failed email leaves it
 pending and it is retried. At most --max requests are handled per run (default
 10); the rest wait for the next run.
 
+A request whose article could not be read for now (network error, site error,
+time limit) stays pending and is tried again by a later run. After MAX_ATTEMPTS
+tries it is rejected, so it never holds up the requests behind it. Each check
+has a time limit, and a run starts no new check when the time left is too short.
+
+The check uses the trade data that the site publishes (analysis-index.json),
+not the copy in this repository, which is older.
+
 Environment:
   REQUEST_API_TOKEN  required for anything but --dry-run. Bearer token for the
                      worker's /api/admin/* endpoints (the worker's ADMIN_TOKEN).
   REQUEST_API_BASE   optional, default https://sdykim.me/bond-credit-monitor/api
+                     The trade data is read from the site above it (--data overrides it).
   With --send-mail:
   SMTP_HOST, MAIL_TO       required
   SMTP_PORT                optional, default 465 (implicit TLS); any other port uses STARTTLS
@@ -41,6 +50,7 @@ with control characters removed and lengths capped.
 """
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -61,11 +71,27 @@ DEFAULT_BASE = "https://sdykim.me/bond-credit-monitor/api"
 KST = timezone(timedelta(hours=9))
 EMAIL_SUBJECT = "[회사채 모니터] 새 사건 등록 요청 1건"
 MAX_PER_RUN = 10
+# Cloudflare in front of the site refuses Python's default user agent (403, 1010).
+USER_AGENT = "bond-request-checker/1.0"
+MAX_ATTEMPTS = 5      # tries before a request that cannot be checked is rejected
+CHECK_LIMIT = 150     # seconds for one check
+RUN_LIMIT = 420       # seconds for all checks of a run; the workflow stops at 600
+VERDICT_TRIES = 3
+# The article could not be read for now. This says nothing about the article.
+TEMPORARY = ("stage_network", "stage_http")
+BAD_URL = {"status": "rejected", "reason": "bad_url",
+           "reason_ko": "기사 링크 형식이 올바르지 않습니다.",
+           "reason_en": "The article link is not valid."}
+CHECK_FAILED = {"status": "rejected", "reason": "check_failed",
+                "reason_ko": "여러 번 시도했지만 기사를 검사하지 못했습니다.",
+                "reason_en": "The article could not be checked after several tries."}
 
 
 class ApiError(Exception):
+    """A failed API call. status is 0 when no usable answer came back."""
+
     def __init__(self, status, body):
-        super().__init__(f"HTTP {status}: {body[:200]}")
+        super().__init__(f"HTTP {status}: {body[:200]}" if status else f"no answer ({body[:200]})")
         self.status, self.body = status, body
 
 
@@ -73,29 +99,45 @@ class Api:
     def __init__(self, base, token):
         self.base, self.token = base.rstrip("/"), token
 
-    def call(self, method, path, body=None):
+    def call(self, method, path, body=None, timeout=30):
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(self.base + path, method=method, data=data)
         req.add_header("Authorization", f"Bearer {self.token}")
+        req.add_header("User-Agent", USER_AGENT)
         if data is not None:
             req.add_header("Content-Type", "application/json")
         try:
-            with urllib.request.urlopen(req, timeout=30) as r:
-                return json.loads(r.read().decode("utf-8"))
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                answer = json.loads(r.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
-            raise ApiError(e.code, e.read().decode("utf-8", "replace"))
+            try:
+                text = e.read().decode("utf-8", "replace")
+            except (OSError, http.client.HTTPException):
+                text = ""
+            raise ApiError(e.code, text)
+        except (OSError, http.client.HTTPException, ValueError) as e:
+            raise ApiError(0, type(e).__name__)  # no connection, time out, not JSON
+        if not isinstance(answer, dict):
+            raise ApiError(0, "not a JSON object")
+        return answer
+
+    def field(self, path, name):
+        answer = self.call("GET", path)
+        if name not in answer:
+            raise ApiError(0, f"no {name} in the answer")
+        return answer[name]
 
     def pending(self):
-        return self.call("GET", "/admin/pending")["pending"]
+        return self.field("/admin/pending", "pending")
 
     def request(self, key):
-        return self.call("GET", "/admin/request?key=" + key)["record"]
+        return self.field("/admin/request?key=" + key, "record")
 
     def claim(self, key):
         return self.call("POST", "/admin/claim?key=" + key)
 
     def progress(self, key, steps):
-        return self.call("POST", "/admin/progress?key=" + key, {"steps": steps})
+        return self.call("POST", "/admin/progress?key=" + key, {"steps": steps}, timeout=10)
 
     def verdict(self, key, body):
         return self.call("POST", "/admin/verdict?key=" + key, body)
@@ -104,10 +146,22 @@ class Api:
         return f"{self.base}/approve-request?key={key}&t={token}"
 
 
+def article_url(record):
+    """The request's link with a lower-case scheme (phones type Https://), or
+    None when it is not a link that can be passed on. The worker refuses such
+    links too, but older stored requests may hold one."""
+    url = str(record.get("article_url") or "")
+    if not re.fullmatch(r"https?://[^\s\x00-\x1f\x7f-\x9f\ud800-\udfff]+", url, re.I):
+        return None
+    scheme, rest = url.split(":", 1)
+    return scheme.lower() + ":" + rest
+
+
 def clean(value, limit):
-    """Untrusted text for the email: no control characters or line breaks,
-    collapsed spaces, capped length."""
-    text = re.sub(r"[\x00-\x1f\x7f  ]+", " ", str(value or ""))
+    """Untrusted text for the email: no control characters, line breaks or
+    lone surrogates (they cannot be encoded), collapsed spaces, capped length."""
+    value = re.sub(r"[\ud800-\udfff]", "", str(value or ""))
+    text = re.sub(r"[\x00-\x1f\x7f  ]+", " ", value)
     text = re.sub(r"\s+", " ", text).strip()
     return text[:limit]
 
@@ -150,11 +204,14 @@ def rejected_lines(record, reason_ko):
     ]
 
 
+APPROVE_NOTE = "승인 링크를 열어 버튼을 누르면 승인이 기록됩니다. 사건 등록은 따로 진행해야 합니다."
+
+
 def owner_email(api, key, record, result):
     """The email for a single accepted request."""
     lines = ["새 사건 등록 요청 1건이 접수되었습니다. 자동 검사를 통과했습니다.", ""]
     lines += accepted_lines(api, key, record, result)
-    lines += ["", "승인 링크를 누르면 사건 등록이 바로 진행됩니다."]
+    lines += ["", APPROVE_NOTE]
     return {"subject": EMAIL_SUBJECT, "body": "\n".join(lines)}
 
 
@@ -168,7 +225,7 @@ def build_mail(api, accepted, rejected):
     n = len(accepted) + len(rejected)
     lines = [f"새 사건 등록 요청 {n}건을 검사했습니다. 통과 {len(accepted)}건, 거절 {len(rejected)}건.", ""]
     if accepted:
-        lines += [f"[통과 {len(accepted)}건: 승인 링크를 누르면 등록이 진행됩니다]", ""]
+        lines += [f"[통과 {len(accepted)}건]", APPROVE_NOTE, ""]
         for i, a in enumerate(accepted, 1):
             lines += [f"{i}."] + accepted_lines(api, a["key"], a["record"], a["result"]) + [""]
     if rejected:
@@ -208,14 +265,15 @@ def send_mail(settings, subject, body):
         conn.send_message(msg)
 
 
-def run_check(url, script, registry, on_progress):
+def run_check(url, script, registry, data, on_progress, limit=CHECK_LIMIT):
     """Run the check as a subprocess and call on_progress(steps) whenever its
-    progress file changes. Returns (exit code, result dict or None)."""
+    progress file changes. Returns (exit code, result dict or None). A check
+    that runs longer than limit seconds is stopped: its exit code is None."""
     fd, pfile = tempfile.mkstemp(prefix="progress-", suffix=".json")
     os.close(fd)
     os.remove(pfile)
     cmd = [sys.executable, script, "--url", url, "--dry-run",
-           "--registry", registry, "--progress-file", pfile]
+           "--registry", registry, "--data", data, "--progress-file", pfile]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             text=True)
     out = {}
@@ -223,6 +281,7 @@ def run_check(url, script, registry, on_progress):
         target=lambda: out.update(stdout=proc.stdout.read(), stderr=proc.stderr.read()),
         daemon=True)
     reader.start()
+    deadline = time.monotonic() + limit
     last = None
 
     def push():
@@ -236,15 +295,31 @@ def run_check(url, script, registry, on_progress):
             last = steps
             on_progress(steps)
 
-    while proc.poll() is None:
-        push()
-        time.sleep(0.4)
-    reader.join(timeout=10)
-    push()
+    stopped = False
     try:
-        os.remove(pfile)
-    except OSError:
-        pass
+        while proc.poll() is None:
+            if time.monotonic() > deadline:
+                stopped = True
+                break
+            push()
+            time.sleep(0.4)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        reader.join(timeout=10)
+        if not reader.is_alive():
+            proc.stdout.close()
+            proc.stderr.close()
+        if not stopped:
+            push()
+        for leftover in (pfile, pfile + ".tmp"):
+            try:
+                os.remove(leftover)
+            except OSError:
+                pass
+    if stopped:
+        return None, None
     result = None
     for line in reversed((out.get("stdout") or "").strip().splitlines()):
         try:
@@ -257,27 +332,46 @@ def run_check(url, script, registry, on_progress):
 
 def verdict_from(code, result):
     """Map the check's outcome to a verdict, or None when the check could not
-    run at all (the request then stays pending and is retried)."""
+    run or the article could not be read for now (the request then stays
+    pending and is retried)."""
     if code == 0 and result and result.get("ok"):
         return {"status": "accepted"}
-    if code == 3 and result and result.get("reason"):
+    if code == 3 and result and result.get("reason") and result["reason"] not in TEMPORARY:
         return {"status": "rejected", "reason": result["reason"],
                 "reason_ko": result.get("reason_ko", ""),
                 "reason_en": result.get("reason_en", "")}
     return None
 
 
+def last_verdict(result):
+    """The rejection for a request that could not be checked after MAX_ATTEMPTS
+    tries: the read error when there is one, else a general reason."""
+    if result and result.get("reason") in TEMPORARY:
+        return {"status": "rejected", "reason": result["reason"],
+                "reason_ko": result.get("reason_ko", ""),
+                "reason_en": result.get("reason_en", "")}
+    return dict(CHECK_FAILED)
+
+
 def write_verdict(api, key, verdict, summary):
-    """Write a verdict. Returns True when it was written."""
-    try:
-        api.verdict(key, verdict)
-        return True
-    except ApiError as e:
-        if e.status == 409:
-            summary.update(outcome="skipped", reason="already_decided")
-        else:
-            summary.update(outcome="error", reason=str(e))
-        return False
+    """Write a verdict, trying again when no answer came back: an accepted
+    request that stays pending would be emailed again. Returns True when it was
+    written."""
+    for attempt in range(1, VERDICT_TRIES + 1):
+        try:
+            api.verdict(key, verdict)
+            return True
+        except ApiError as e:
+            if e.status == 409 and attempt > 1:
+                return True  # an earlier try was stored, only its answer was lost
+            if e.status == 409:
+                summary.update(outcome="skipped", reason="already_decided")
+                return False
+            if attempt == VERDICT_TRIES or 400 <= e.status < 500 and e.status != 429:
+                summary.update(outcome="error", reason=str(e))
+                return False
+        time.sleep(2 ** attempt)
+    return False
 
 
 def evaluate(api, item, args):
@@ -287,31 +381,43 @@ def evaluate(api, item, args):
     to be sent first."""
     key, record = item["key"], item["record"]
     summary = {"key": key}
-    url = str(record.get("article_url") or "")
-    if not re.match(r"^https?://\S+$", url):
-        summary.update(outcome="skipped", reason="bad_url")
-        return summary, None
+    attempts = 1
     if not args.dry_run:
         try:
-            if not api.claim(key).get("claimed"):
-                summary.update(outcome="skipped", reason="not_claimed")
-                return summary, None
+            claim = api.claim(key)
         except ApiError as e:
             summary.update(outcome="error", reason=str(e))
             return summary, None
+        if not claim.get("claimed"):
+            summary.update(outcome="skipped", reason="not_claimed")
+            return summary, None
+        attempts = int(claim.get("attempts") or 1)
 
     def on_progress(steps):
-        if not args.dry_run:
+        # A failed step is shown by the verdict. Until there is one the request
+        # may be tried again, so the page must not show it as failed.
+        if not args.dry_run and not any(s.get("state") == "failed" for s in steps):
             try:
                 api.progress(key, steps)
             except ApiError:
                 pass  # progress is best effort; the verdict is what matters
 
-    code, result = run_check(url, args.script, args.registry, on_progress)
-    verdict = verdict_from(code, result)
-    if verdict is None:
-        summary.update(outcome="error", reason=f"check could not run (exit {code})")
-        return summary, None
+    url = article_url(record)
+    if url is None:
+        result, verdict = None, dict(BAD_URL)
+    else:
+        try:
+            code, result = run_check(url, args.script, args.registry, args.data, on_progress)
+            why = "time limit" if code is None else f"exit {code}"
+        except Exception as e:  # one odd request must not stop the run
+            code, result, why = None, None, type(e).__name__
+        verdict = verdict_from(code, result)
+        if verdict is None and attempts >= MAX_ATTEMPTS:
+            verdict = last_verdict(result)
+        if verdict is None:
+            why = (result or {}).get("reason") or why
+            summary.update(outcome="error", reason=f"could not check, will try again ({why})")
+            return summary, None
     detail = {"key": key, "record": record, "result": result or {}, "verdict": verdict}
     write_now = not args.dry_run and (verdict["status"] == "rejected" or not args.send_mail)
     if write_now and not write_verdict(api, key, verdict, summary):
@@ -377,6 +483,8 @@ def main(argv=None):
                     help="print the email this run would send, as a last JSON line (not with --redact)")
     ap.add_argument("--script", default=os.path.join(HERE, "register_event.py"))
     ap.add_argument("--registry", default=os.path.join(HERE, "registered_events.json"))
+    ap.add_argument("--data", help="trade data for the check: a file or the URL of an "
+                                   "analysis-index.json (default: the one the site publishes)")
     args = ap.parse_args(argv)
 
     token = os.environ.get("REQUEST_API_TOKEN", "")
@@ -391,7 +499,9 @@ def main(argv=None):
     if redact and args.with_email:
         print("--with-email cannot be combined with --redact or --send-mail", file=sys.stderr)
         return 2
-    api = Api(os.environ.get("REQUEST_API_BASE") or DEFAULT_BASE, token)
+    base = (os.environ.get("REQUEST_API_BASE") or DEFAULT_BASE).rstrip("/")
+    api = Api(base, token)
+    args.data = args.data or re.sub(r"/api$", "", base) + "/analysis-index.json"
     try:
         if args.all:
             items = api.pending()
@@ -401,9 +511,17 @@ def main(argv=None):
         print(f"cannot read requests: {e}", file=sys.stderr)
         return 2
     summaries, pairs = [], []
-    for item in items[:max(args.max, 0)]:
-        summary, detail = evaluate(api, item, args)
+    started, handled = time.monotonic(), 0
+    for item in items:
+        if handled >= args.max or time.monotonic() - started > RUN_LIMIT - CHECK_LIMIT:
+            break
+        try:
+            summary, detail = evaluate(api, item, args)
+        except Exception as e:  # the requests checked so far must still be mailed
+            summary, detail = {"key": item["key"], "outcome": "error", "reason": type(e).__name__}, None
         summaries.append(summary)
+        # A request that another run holds does not use up a place in this one.
+        handled += summary["outcome"] != "skipped"
         if detail:
             pairs.append((summary, detail))
     mail_ok = True

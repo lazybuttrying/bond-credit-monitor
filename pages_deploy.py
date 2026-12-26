@@ -23,8 +23,12 @@ Bundle layout (both modes build the same thing):
   worker   _worker.js, sent as the advanced-mode worker bundle part
 
 --from-repo takes github_pages/ as the site root and request-api/_worker.js as
-the worker. That layout is an assumption: the earlier bundle was built outside
-this repository, so compare the --dry-run listing with the live site first.
+the worker. Run it on the machine that builds the pages: a fresh clone lacks
+data files that are built but not committed (market_data.js, intraday-data/ and
+others), and a deployment replaces the whole site. Both modes stop when a file
+that a page loads is missing. That layout is an assumption: the earlier bundle
+was built outside this repository, so compare the --dry-run listing with the
+live site first.
 
 Needs the blake3 package (pip install blake3), used to hash assets the way
 wrangler does.
@@ -34,6 +38,8 @@ import base64
 import json
 import mimetypes
 import os
+import posixpath
+import re
 import sys
 import time
 import urllib.error
@@ -44,6 +50,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 SKIP_TOP = {"_worker.js", "_headers", "_redirects", "_routes.json"}
 DEFAULT_BASE = "https://api.cloudflare.com/client/v4"
+SITE_PREFIX = "/bond-credit-monitor/"
+# Loaded by page code under names built at run time, so the HTML does not name
+# them. One entry ending in "/" stands for at least one file below it.
+FETCHED = ("/analysis-index.json", "/analysis-issuers/", "/events-data/", "/intraday-data/")
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -133,6 +143,28 @@ def collect(site_root: Path, worker_path):
     if worker_path is not None and Path(worker_path).is_file():
         worker_js = Path(worker_path).read_bytes()
     return files, worker_js
+
+
+def missing_files(files):
+    """Files that the pages load but the site root does not hold."""
+    missing = {}
+    for rel, path in files.items():
+        if posixpath.basename(rel) != "index.html":
+            continue
+        for src in re.findall(r'<script[^>]*\ssrc="([^"]+)"', path.read_text(encoding="utf-8")):
+            if re.match(r"([a-z]+:)?//", src, re.I):
+                continue
+            src = src.split("?")[0]
+            if src.startswith(SITE_PREFIX):
+                src = "/" + src[len(SITE_PREFIX):]
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(rel), src))
+            if target not in files:
+                missing.setdefault(target, rel)
+    for name in FETCHED:
+        found = any(f.startswith(name) for f in files) if name.endswith("/") else name in files
+        if not found:
+            missing.setdefault(name, "/index.html")
+    return missing
 
 
 def deploy(cf, files, worker_js):
@@ -273,6 +305,14 @@ def main(argv=None):
             print("  " + rel)
         print("worker:", f"{worker_path} ({len(worker_js)} bytes)"
               if worker_js is not None else "none (the deployment would have no /api routes)")
+    missing = missing_files(files)
+    for name, page in sorted(missing.items()):
+        print(f"missing: {name} (loaded by {page})", file=sys.stderr)
+    if missing:
+        print("a deployment replaces the whole site, so the files above would "
+              "disappear from it; build the pages first", file=sys.stderr)
+        return 2
+    if args.dry_run:
         return 0
 
     token = os.environ.get("CLOUDFLARE_API_TOKEN", "")

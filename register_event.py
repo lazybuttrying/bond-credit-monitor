@@ -252,6 +252,41 @@ def outlet_for(url):
     return OUTLETS.get(host, [host, host])
 
 
+class DataError(Exception):
+    """The analysis data could not be read."""
+
+
+def load_analysis(src):
+    """The analysis data: a local cache file, or the URL of a published
+    analysis-index.json. The published index holds no issuer series, so
+    issuer_series() fetches the one it needs from analysis-issuers/."""
+    if not re.match(r"https?://", src):
+        with open(src, encoding="utf-8") as f:
+            return json.load(f)
+    try:
+        ana = json.loads(_open(src, READER_UA))
+        if not ana["dates"] or not ana["issuers"]:
+            raise ValueError("empty index")
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        raise DataError(f"{type(e).__name__} reading the published index")
+    ana["base"] = src.rsplit("/", 1)[0]
+    return ana
+
+
+def issuer_series(ana, issuer):
+    ent = ana["issuers"][issuer]
+    if "s" not in ent:
+        try:
+            ent["s"] = json.loads(_open(
+                f"{ana['base']}/analysis-issuers/{ent['i']}.json",
+                READER_UA))["s"]
+            if len(ent["s"]) != len(ana["dates"]):
+                raise ValueError("length differs from the index")
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            raise DataError(f"{type(e).__name__} reading an issuer series")
+    return ent["s"]
+
+
 def build_payload(ana, parsed, url, outlet, issuer_index, progress=None):
     """Port of buildAnalyzed. Returns (payload, None) or (None, reason).
 
@@ -305,7 +340,7 @@ def build_payload(ana, parsed, url, outlet, issuer_index, progress=None):
               "corp": g["corp"][w0:w1]}
     i_pre = i_post = None
     if issuer:
-        s = ana["issuers"][issuer]["s"]
+        s = issuer_series(ana, issuer)
         series["issuer"] = s[w0:w1]
         i_pre = ana_median(pick(s, pre_idx))
         i_post = ana_median(pick(s, post_idx))
@@ -535,7 +570,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--url")
     ap.add_argument("--issue-body")
-    ap.add_argument("--data", default=DEFAULT_DATA)
+    ap.add_argument("--data", default=DEFAULT_DATA,
+                    help="analysis cache file, or the URL of a published "
+                         "analysis-index.json")
     ap.add_argument("--registry", default=DEFAULT_REGISTRY)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--progress-file",
@@ -554,10 +591,11 @@ def main():
     if not url:
         print(json.dumps({"ok": False, "reason": "no_url"}))
         return 2
-    if not os.path.exists(args.data):
+    try:
+        ana = load_analysis(args.data)
+    except (DataError, FileNotFoundError):
         print(json.dumps({"ok": False, "reason": "no_data_file"}))
         return 2
-    ana = json.load(open(args.data, encoding="utf-8"))
     issuer_index = {nm: i for i, nm in enumerate(ana["issuers"])}
 
     prog.set("read", "running")
@@ -566,8 +604,12 @@ def main():
         return fail(stage)
     prog.set("read", "done")
     parsed = parse_article(text, url)
-    payload, reason = build_payload(ana, parsed, url, outlet_for(url),
-                                    issuer_index, prog)
+    try:
+        payload, reason = build_payload(ana, parsed, url, outlet_for(url),
+                                        issuer_index, prog)
+    except DataError:
+        print(json.dumps({"ok": False, "reason": "no_data_file"}))
+        return 2
     if reason:
         return fail(reason, ana["dates"])
     prog.set("build", "done")

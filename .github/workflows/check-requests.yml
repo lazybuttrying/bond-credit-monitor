@@ -2,7 +2,10 @@ name: Check event requests
 
 # Checks submitted event requests with a plain script, no AI: process_request.py.
 # The request worker starts this workflow as soon as a request arrives
-# (workflow_dispatch). The hourly schedule picks up anything that was missed.
+# (workflow_dispatch). check-requests-hourly.yml calls it every hour and picks
+# up anything that was missed. The schedule is in a file of its own because
+# GitHub disables a workflow that has a schedule after 60 days without
+# repository activity, and that would stop the worker's starts too.
 # Nothing runs until the repository variable REQUEST_CHECKER_ENABLED is "true".
 #
 # This repository is public and so are these logs. process_request.py prints
@@ -11,21 +14,21 @@ name: Check event requests
 
 on:
   workflow_dispatch: {}
-  schedule:
-    - cron: "17 * * * *"
+  workflow_call: {}
 
 permissions:
   contents: read
-
-concurrency:
-  group: check-requests
-  cancel-in-progress: false
 
 jobs:
   check:
     if: ${{ vars.REQUEST_CHECKER_ENABLED == 'true' }}
     runs-on: ubuntu-latest
+    # process_request.py ends its checks after 7 minutes (RUN_LIMIT), so the
+    # email and the verdicts still fit.
     timeout-minutes: 10
+    concurrency:
+      group: check-requests
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
 

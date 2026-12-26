@@ -20,7 +20,7 @@ owner opens the emailed link, presses the button  --POST /api/approve-request-->
 | Prefix | Written by | Meaning |
 |---|---|---|
 | `requests/` | public form | the stored request: link, requester email, note, and a random `approve_token` |
-| `claims/` | checker | a request being checked; a claim older than 15 minutes can be taken over |
+| `claims/` | checker | a request being checked, and how many times it was tried; a claim older than 15 minutes can be taken over |
 | `progress/` | checker | current step of the six-step check, shown live on the page |
 | `verdicts/` | checker | `accepted` or `rejected` with reason codes; written once. A rejected request's verdict is written at once; an accepted request's only after the email went out |
 | `approvals/` | approve page | the owner's approval of a request |
@@ -35,7 +35,7 @@ to at least 32 characters, and 401 for a wrong or missing token.
 |---|---|
 | `GET /api/admin/pending` | up to 25 requests with no verdict, with their records |
 | `GET /api/admin/request?key=` | one request record |
-| `POST /api/admin/claim?key=` | `{claimed: true/false}`; false if claimed in the last 15 minutes or already decided |
+| `POST /api/admin/claim?key=` | `{claimed: true/false, attempts}`; false if claimed in the last 15 minutes or already decided |
 | `POST /api/admin/progress?key=` | `{steps: [{id, state}]}`; only known step ids and states are kept |
 | `POST /api/admin/verdict?key=` | `{status: accepted/rejected, reason, reason_ko, reason_en}`; 409 if a verdict exists |
 
@@ -78,11 +78,32 @@ request.
 
 ## Setup, in order
 
-1. Merge, then deploy the worker: `python3 pages_deploy.py --from-repo` (see the main README).
+1. Merge.
 2. Set `ADMIN_TOKEN` in Cloudflare, and the same value as `REQUEST_API_TOKEN` in GitHub.
 3. Add the mail secrets in GitHub. Create the fine-grained token and set `GH_DISPATCH_TOKEN` in Cloudflare.
-4. Set `REQUEST_CHECKER_ENABLED` to `true`.
-5. Submit a test request on the page. Watch the step list, the email, and the verdict.
+4. Stop the earlier scheduled check, if one still runs. It reads the bucket on its own and
+   mails approval links without `t=`, and the new worker refuses those links.
+5. Deploy the site and the worker from the machine that builds the pages, after a build:
+   `python3 pages_deploy.py --from-repo` (see the main README). Cloudflare Pages gives a
+   secret only to deployments made after it was set, so a secret that is added or changed
+   later needs another deployment.
+6. Set `REQUEST_CHECKER_ENABLED` to `true`.
+7. Submit a test request on the page. Watch the step list, the email, and the verdict.
+
+## Which data the check uses
+
+The check reads the trade data that the site publishes (`analysis-index.json`, next to
+`/api`), so a request is judged on the same dates as the page. The copy committed in this
+repository is older. `--data` names another file or URL.
+
+## Requests that cannot be checked
+
+- A link that is not a usable web address is rejected at once (`bad_url`).
+- An article that could not be read because of a network or site error, a check that ran
+  longer than 150 seconds and a check that broke down leave the request pending. A later
+  run tries it again, at the earliest after 15 minutes. After 5 tries it is rejected.
+- A run starts no new check after 270 seconds, so that the email still goes out before the
+  workflow's 10-minute limit. The rest wait for the next run.
 
 ## Email
 
@@ -100,8 +121,8 @@ each new request and the hourly schedule backs up.
 
 If the email fails, the accepted requests stay pending (their verdicts are not written) and are
 retried on a later run, and the run is marked failed, so GitHub's own failed-workflow email
-reaches the owner. The rejected requests were already decided and are not retried. Errors in the
-check itself (the page could not be read at all) also fail the run.
+reaches the owner. The rejected requests were already decided and are not retried. A request
+that could not be checked and will be tried again also fails the run.
 
 ## Public logs
 
@@ -111,13 +132,15 @@ of the key), the outcome and a reason code. It never prints the key, the approva
 requester's email or the note. SMTP errors are reported by exception class only. The email,
 which does carry the note, the article title and the link, goes to `MAIL_TO` and nowhere else.
 
-Scheduled workflows on a public repository are switched off after 60 days without repository
-activity. The worker's start call does not depend on the schedule.
+GitHub disables a scheduled workflow on a public repository after 60 days without repository
+activity, the whole file and not only its schedule. The hourly run is therefore in a file of
+its own, `check-requests-hourly.yml`. The worker starts `check-requests.yml`, which has no
+schedule. When the hourly run was disabled, enable it again on the Actions tab.
 
 ## Not covered
 
-- Registering an approved event. Approval writes `approvals/<id>` only. Turning an approval
-  into a registered event on `main` is not built here.
+- Registering an approved event. Approval writes `approvals/<id>` only, and the approval page
+  and the email say so. Turning an approval into a registered event on `main` is not built here.
 - Cleaning up old objects in the bucket.
 - No spam protection beyond the start cap and the claim. A CAPTCHA on the form would be the next step.
 

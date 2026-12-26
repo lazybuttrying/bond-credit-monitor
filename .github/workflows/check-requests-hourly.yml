@@ -1,0 +1,17 @@
+name: Check event requests hourly
+
+# Backs up the start that the request worker makes for each request. Kept apart
+# from check-requests.yml: see the note there.
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: ${{ vars.REQUEST_CHECKER_ENABLED == 'true' }}
+    uses: ./.github/workflows/check-requests.yml
+    secrets: inherit

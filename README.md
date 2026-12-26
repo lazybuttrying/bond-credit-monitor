@@ -138,6 +138,11 @@ export CLOUDFLARE_ACCOUNT_ID=...
 python3 pages_deploy.py --from-repo             # deploy
 ```
 
+Run it on the machine that builds the pages, after a build. A deployment
+replaces the whole site, and a fresh clone lacks data files that are built but
+not committed (`market_data.js`, `intraday-data/` and others). The script stops
+when a file that a page loads is missing.
+
 `--from-repo` takes `github_pages/` as the site root and the worker from
 `request-api/_worker.js`. That layout is an assumption: the earlier bundle was
 built outside this repository, so compare the `--dry-run` listing with the live

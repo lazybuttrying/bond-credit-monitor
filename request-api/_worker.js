@@ -4,8 +4,8 @@
 // request as a JSON object in the owner's R2 bucket (binding
 // REQUESTS, prefix requests/). A scheduled check picks new objects
 // up and reports them to the owner. The approve endpoint records an
-// owner approval (prefix approvals/) for a stored request; the same
-// scheduled check then registers the approved event.
+// owner approval (prefix approvals/) for a stored request. Nothing here
+// registers the approved event: that is a separate step (see README.md).
 //
 // Checker access. The checker is a GitHub Actions workflow (check-requests.yml)
 // and no AI is involved. It never touches R2 directly. It uses the
@@ -27,6 +27,10 @@ function json(obj, status) {
   });
 }
 
+// Characters that no real link or address holds: control characters and lone
+// surrogates. They would break the checker's command line and its email.
+const BAD_CHARS = /[\p{Cc}\p{Cs}]/u;
+
 async function handleRequest(request, env, ctx) {
   if (request.method !== 'POST') return json({ ok: false, error: 'method' }, 405);
   let body;
@@ -35,13 +39,15 @@ async function handleRequest(request, env, ctx) {
   } catch (e) {
     return json({ ok: false, error: 'bad_json' }, 400);
   }
-  const link = String(body.url || '').trim();
+  // Phones capitalise the first letter (Https://), so the scheme is lowered.
+  const link = String(body.url || '').trim().replace(/^https?:/i, m => m.toLowerCase());
   const email = String(body.email || '').trim();
-  const note = String(body.note || '').trim().slice(0, 1000);
-  if (!/^https?:\/\/\S+$/i.test(link) || link.length > 2000) {
+  const note = String(body.note || '').slice(0, 1000)
+    .replace(/\p{Cs}/gu, '').replace(/\p{Cc}+/gu, ' ').trim();
+  if (!/^https?:\/\/\S+$/.test(link) || link.length > 2000 || BAD_CHARS.test(link)) {
     return json({ ok: false, error: 'bad_url' }, 400);
   }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200 || BAD_CHARS.test(email)) {
     return json({ ok: false, error: 'bad_email' }, 400);
   }
   const now = new Date();
@@ -170,7 +176,7 @@ async function handleApprove(request, env) {
   const base = key.slice('requests/'.length);
   const already = await env.REQUESTS.get('approvals/' + base);
   if (already) {
-    return page('이미 승인된 요청', '<p>이 요청은 이미 승인되어 등록이 진행 중이거나 완료되었습니다.</p>');
+    return page('이미 승인된 요청', '<p>이 요청의 승인은 이미 기록되어 있습니다. 등록은 따로 진행해야 합니다.</p>');
   }
   const stored = await env.REQUESTS.get(key);
   if (!stored) {
@@ -205,8 +211,8 @@ async function handleApprove(request, env) {
   } catch (e) {
     return page('승인 저장 실패', '<p>승인 기록 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.</p>', 502);
   }
-  return page('승인되었습니다',
-    '<p>이 사건의 등록이 진행됩니다.</p>'
+  return page('승인이 기록되었습니다',
+    '<p>사건은 아직 등록되지 않았습니다. 등록은 따로 진행해야 합니다.</p>'
     + '<p>기사 링크: <a href="' + esc(record.article_url || '') + '">'
     + esc(record.article_url || '') + '</a></p>');
 }
@@ -218,6 +224,7 @@ const STEP_IDS = ['read', 'date', 'offshore', 'corp', 'build', 'dup'];
 const STEP_STATES = ['waiting', 'running', 'done', 'failed'];
 const CLAIM_STALE_MS = 15 * 60 * 1000;
 const PENDING_MAX = 25;
+const LIST_PAGES_MAX = 400;   // 1,000 keys a page
 
 function sameSecret(a, b) {
   // Constant-time comparison; the lengths are compared over the longer one.
@@ -247,16 +254,18 @@ async function readJson(obj) {
   }
 }
 
+// Every key under a prefix. Keys sort by time, so a list cut short would hide
+// the newest requests: past the page limit this throws instead.
 async function listAll(env, prefix) {
   const out = [];
   let cursor;
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < LIST_PAGES_MAX; i++) {
     const r = await env.REQUESTS.list({ prefix, cursor, limit: 1000 });
-    out.push(...r.objects);
-    if (!r.truncated) break;
+    for (const o of r.objects) out.push(o.key);
+    if (!r.truncated) return out;
     cursor = r.cursor;
   }
-  return out;
+  throw new Error('too many objects under ' + prefix);
 }
 
 async function handleAdmin(request, env, sub) {
@@ -268,17 +277,22 @@ async function handleAdmin(request, env, sub) {
   const base = key.slice('requests/'.length);
 
   if (sub === 'pending' && request.method === 'GET') {
-    const reqs = await listAll(env, 'requests/');
-    const done = new Set((await listAll(env, 'verdicts/')).map(o => o.key.slice('verdicts/'.length)));
+    let reqs, done;
+    try {
+      reqs = await listAll(env, 'requests/');
+      done = new Set((await listAll(env, 'verdicts/')).map(k => k.slice('verdicts/'.length)));
+    } catch (e) {
+      return json({ ok: false, error: 'list_failed' }, 500);
+    }
     const pending = reqs
-      .filter(o => REQ_KEY.test(o.key) && !done.has(o.key.slice('requests/'.length)))
-      .sort((a, b) => (a.key < b.key ? -1 : 1))
+      .filter(k => REQ_KEY.test(k) && !done.has(k.slice('requests/'.length)))
+      .sort()
       .slice(0, PENDING_MAX);
     const items = [];
-    for (const o of pending) {
-      const obj = await env.REQUESTS.get(o.key);
+    for (const k of pending) {
+      const obj = await env.REQUESTS.get(k);
       const record = obj ? await readJson(obj) : null;
-      if (record) items.push({ key: o.key, record });
+      if (record) items.push({ key: k, record });
     }
     return json({ ok: true, pending: items });
   }
@@ -297,15 +311,19 @@ async function handleAdmin(request, env, sub) {
     if (!(await env.REQUESTS.get(key))) return json({ ok: false, error: 'not_found' }, 404);
     if (await env.REQUESTS.get('verdicts/' + base)) return json({ ok: true, claimed: false, reason: 'has_verdict' });
     const cur = await env.REQUESTS.get('claims/' + base);
+    let attempts = 1;
     if (cur) {
       const c = await readJson(cur);
       const age = Date.now() - Date.parse((c && c.claimed_at) || 0);
       if (age < CLAIM_STALE_MS) return json({ ok: true, claimed: false, reason: 'claimed' });
+      attempts = (Number(c && c.attempts) || 1) + 1;
     }
-    await env.REQUESTS.put('claims/' + base, JSON.stringify({ claimed_at: new Date().toISOString() }), {
+    // The checker gives up on a request that it could not check after several
+    // attempts, so the count is kept with the claim.
+    await env.REQUESTS.put('claims/' + base, JSON.stringify({ claimed_at: new Date().toISOString(), attempts }), {
       httpMetadata: { contentType: 'application/json' },
     });
-    return json({ ok: true, claimed: true });
+    return json({ ok: true, claimed: true, attempts });
   }
 
   if (sub === 'progress' && request.method === 'POST') {
