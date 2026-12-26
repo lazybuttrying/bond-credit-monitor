@@ -103,6 +103,7 @@ for validation, never as a dashboard input.
 ├── check_alerts.py           # Anomaly alerts with cooldown
 ├── build_bonds.py            # Corporate-group contagion helper
 ├── fetch_dart.py             # DART financials fetch
+├── pages_deploy.py           # Cloudflare Pages deploy (site + request worker)
 ├── github_pages/             # Built site (main + sub-pages)
 │   └── curves/               # Definitions: KTB curve, traded market median,
 │                             #   quoted spread, market curve (hand-written)
@@ -122,6 +123,37 @@ for validation, never as a dashboard input.
 No secrets are required for the core pipeline: all inputs are public
 market data. The DART fetch uses an API key supplied by the operator and
 is never committed to the repository.
+
+### Deploying the site and the request worker
+
+`pages_deploy.py` uploads the static site and `request-api/_worker.js` to the
+Cloudflare Pages project. It needs only a Cloudflare API token, with no agent
+platform or machine-specific path:
+
+```bash
+pip install blake3
+python3 pages_deploy.py --from-repo --dry-run   # list what would be sent, no network
+export CLOUDFLARE_API_TOKEN=...                 # "Cloudflare Pages: Edit" on the account
+export CLOUDFLARE_ACCOUNT_ID=...
+python3 pages_deploy.py --from-repo             # deploy
+```
+
+Run it on the machine that builds the pages, after a build. A deployment
+replaces the whole site, and a fresh clone lacks data files that are built but
+not committed (`market_data.js`, `intraday-data/` and others). The script stops
+when a file that a page loads is missing.
+
+`--from-repo` takes `github_pages/` as the site root and the worker from
+`request-api/_worker.js`. That layout is an assumption: the earlier bundle was
+built outside this repository, so compare the `--dry-run` listing with the live
+site before the first deploy. A deployment without the worker would remove the
+`/api` routes, so the script refuses to deploy one. `CF_PAGES_PROJECT` overrides
+the project name (default `bond-credit-monitor`). The `publish-registered`
+workflow is separate: it copies the built page to the GitHub Pages serving
+repository.
+
+How submitted event requests are checked, and the worker's secrets and admin
+endpoints, are described in `request-api/README.md`.
 
 ## Running the pipeline
 

@@ -1,0 +1,49 @@
+name: Check event requests
+
+# Checks submitted event requests with a plain script, no AI: process_request.py.
+# The request worker starts this workflow as soon as a request arrives
+# (workflow_dispatch). check-requests-hourly.yml calls it every hour and picks
+# up anything that was missed. The schedule is in a file of its own because
+# GitHub disables a workflow that has a schedule after 60 days without
+# repository activity, and that would stop the worker's starts too.
+# Nothing runs until the repository variable REQUEST_CHECKER_ENABLED is "true".
+#
+# This repository is public and so are these logs. process_request.py prints
+# only a short id, the outcome and a reason code with --send-mail, never the
+# request key, the approval link, the requester's email or the note.
+
+on:
+  workflow_dispatch: {}
+  workflow_call: {}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: ${{ vars.REQUEST_CHECKER_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    # process_request.py ends its checks after 7 minutes (RUN_LIMIT), so the
+    # email and the verdicts still fit.
+    timeout-minutes: 10
+    concurrency:
+      group: check-requests
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check pending requests
+        env:
+          REQUEST_API_BASE: ${{ vars.REQUEST_API_BASE }}
+          REQUEST_API_TOKEN: ${{ secrets.REQUEST_API_TOKEN }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ vars.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          MAIL_FROM: ${{ vars.MAIL_FROM }}
+        run: python3 process_request.py --all --send-mail
