@@ -16,16 +16,19 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Fixture registration checks
+        env:
+          # The same data that register-event.yml uses.
+          DATA_URL: https://sdykim.me/bond-credit-monitor/analysis-index.json
         run: |
           echo "[]" > /tmp/selftest_registry.json
           python3 register_event.py \
             --url "https://www.hyundaimotorgroup.com/ko/news/hyundai-capital-green-bond-issuance" \
-            --registry /tmp/selftest_registry.json --dry-run
+            --data "$DATA_URL" --registry /tmp/selftest_registry.json --dry-run
           echo "issuer fixture passed"
           set +e
           python3 register_event.py \
             --url "https://www.yna.co.kr/view/AKR20260721061400003" \
-            --registry /tmp/selftest_registry.json --dry-run
+            --data "$DATA_URL" --registry /tmp/selftest_registry.json --dry-run
           code=$?
           set -e
           if [ "$code" -ne 3 ]; then

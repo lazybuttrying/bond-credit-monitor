@@ -1,5 +1,6 @@
 """Run: python3 test_process_request.py"""
 import contextlib
+import http.client
 import http.server
 import io
 import json
@@ -402,6 +403,7 @@ class PublishedData(unittest.TestCase):
         out = io.StringIO()
         with mock.patch("register_event.fetch_article", lambda url: (article, None)), \
                 mock.patch("register_event.translate_en", lambda text: None), \
+                mock.patch("register_event.time.sleep"), \
                 mock.patch.object(sys, "argv", ["x", "--url", "https://e.example/a", "--dry-run", "--registry",
                                                 "/nonexistent", "--data", base + "/analysis-index.json"]), \
                 contextlib.redirect_stdout(out):
@@ -415,6 +417,21 @@ class PublishedData(unittest.TestCase):
             self.assertEqual((rc, res["ok"], res["issuer"]), (0, True, "가나다건설"))
             self.assertEqual([s[0] for s in seen], ["/analysis-index.json", "/analysis-issuers/0.json"])
             self.assertEqual(self.register(base, "2026-11-27")[1]["reason"], "out_range")
+
+    def test_a_short_failure_of_the_site_is_tried_again(self):
+        answers = [OSError("reset"), "<!DOCTYPE html>", http.client.IncompleteRead(b""), self.index]
+
+        def answer(url, ua, timeout=30):
+            a = answers.pop(0)
+            if isinstance(a, Exception):
+                raise a
+            return a
+        with mock.patch("register_event._open", answer), mock.patch("register_event.time.sleep"):
+            with self.assertRaises(reg.DataError):
+                reg.load_analysis("https://e.example/analysis-index.json")
+            answers[:0] = [OSError("reset")]
+            self.assertEqual(reg.load_analysis("https://e.example/analysis-index.json")["dates"], self.dates)
+        self.assertEqual(answers, [])
 
     def test_data_that_cannot_be_read_decides_nothing(self):
         with serve({}) as (base, _):  # the site answers a missing file with a page
