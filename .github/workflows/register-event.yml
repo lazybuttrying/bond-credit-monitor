@@ -28,9 +28,12 @@ jobs:
         id: build
         env:
           ISSUE_BODY: ${{ github.event.issue.body }}
+          # The trade data that the site publishes. The copy in this
+          # repository is older and would reject recent articles.
+          DATA_URL: https://sdykim.me/bond-credit-monitor/analysis-index.json
         run: |
           set +e
-          python3 register_event.py --issue-body "$ISSUE_BODY" > result.json
+          python3 register_event.py --issue-body "$ISSUE_BODY" --data "$DATA_URL" > result.json
           echo "rc=$?" >> "$GITHUB_OUTPUT"
           {
             echo "result<<EOF"

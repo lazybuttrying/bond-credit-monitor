@@ -2,9 +2,12 @@
 """Register a bond event from an article URL.
 
 Server-side port of the events page link analysis (template.html
-parseArticle, findIssuer, buildAnalyzed). Reads the committed analysis
-cache (github_pages/monthly/daily_analysis_v2.json), so it runs anywhere
-with no trade data: locally, or in GitHub Actions from an issue.
+parseArticle, findIssuer, buildAnalyzed). Reads an analysis cache, so it
+runs anywhere with no trade data: locally, or in GitHub Actions from an
+issue. --data names the cache. The workflows pass the URL of the
+analysis-index.json that the site publishes. The default is the copy in
+this repository (github_pages/monthly/daily_analysis_v2.json), which is
+older and rejects articles dated after its last day.
 
 On success the built event payload is appended to registered_events.json
 (build_events.py merges it into the page on the next build) and a JSON
@@ -23,6 +26,7 @@ can upload it for the page to show. Without it nothing changes.
 """
 import argparse
 import html as html_lib
+import http.client
 import json
 import math
 import os
@@ -256,6 +260,21 @@ class DataError(Exception):
     """The analysis data could not be read."""
 
 
+def read_published(url, check):
+    """JSON that the site publishes. Tries three times. The site answers a
+    missing file with an HTML page, so check() returns the needed part or
+    raises."""
+    for delay in (2, 5, None):
+        try:
+            return check(json.loads(_open(url, READER_UA)))
+        except (OSError, http.client.HTTPException, ValueError, KeyError,
+                TypeError) as e:
+            if delay is None:
+                raise DataError(
+                    f"{type(e).__name__} reading {url.rsplit('/', 1)[1]}")
+        time.sleep(delay)
+
+
 def load_analysis(src):
     """The analysis data: a local cache file, or the URL of a published
     analysis-index.json. The published index holds no issuer series, so
@@ -263,12 +282,13 @@ def load_analysis(src):
     if not re.match(r"https?://", src):
         with open(src, encoding="utf-8") as f:
             return json.load(f)
-    try:
-        ana = json.loads(_open(src, READER_UA))
+
+    def check(ana):
         if not ana["dates"] or not ana["issuers"]:
             raise ValueError("empty index")
-    except (OSError, ValueError, KeyError, TypeError) as e:
-        raise DataError(f"{type(e).__name__} reading the published index")
+        return ana
+
+    ana = read_published(src, check)
     ana["base"] = src.rsplit("/", 1)[0]
     return ana
 
@@ -276,14 +296,13 @@ def load_analysis(src):
 def issuer_series(ana, issuer):
     ent = ana["issuers"][issuer]
     if "s" not in ent:
-        try:
-            ent["s"] = json.loads(_open(
-                f"{ana['base']}/analysis-issuers/{ent['i']}.json",
-                READER_UA))["s"]
-            if len(ent["s"]) != len(ana["dates"]):
+        def check(doc):
+            if len(doc["s"]) != len(ana["dates"]):
                 raise ValueError("length differs from the index")
-        except (OSError, ValueError, KeyError, TypeError) as e:
-            raise DataError(f"{type(e).__name__} reading an issuer series")
+            return doc["s"]
+
+        ent["s"] = read_published(
+            f"{ana['base']}/analysis-issuers/{ent['i']}.json", check)
     return ent["s"]
 
 

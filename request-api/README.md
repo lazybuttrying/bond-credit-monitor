@@ -94,7 +94,8 @@ request.
 
 The check reads the trade data that the site publishes (`analysis-index.json`, next to
 `/api`), so a request is judged on the same dates as the page. The copy committed in this
-repository is older. `--data` names another file or URL.
+repository is older. `--data` names another file or URL. Registration through a GitHub issue
+(`register-event.yml`) and its weekly self-test use the same published data.
 
 ## Requests that cannot be checked
 
