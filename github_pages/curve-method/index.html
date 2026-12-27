@@ -141,7 +141,7 @@
     <h2>1. 산출 순서</h2>
     <ol class="steps">
       <li><b>하루치 체결을 읽습니다.</b> 금융투자협회 장외 채권 거래 파일 하나가 하루입니다. 종목명, 잔존기간, 수익률을 씁니다.</li>
-      <li><b>중복을 뺍니다.</b> 거래 고유값(hash)이 같은 행은 하나만 남깁니다. 고유값이 없는 행은 나머지 항목이 모두 같을 때만 중복으로 봅니다. 모니터의 그래프는 이 단계를 거치지 않습니다 (5절).</li>
+      <li><b>중복을 뺍니다.</b> 거래 고유값(hash)이 같은 행은 하나만 남깁니다. 고유값이 없는 행은 나머지 항목이 모두 같을 때만 중복으로 봅니다.</li>
       <li><b>쓸 수 없는 수익률을 뺍니다.</b> 숫자가 아니거나, 0% 이하이거나, 30% 이상이면 버립니다.</li>
       <li><b>잔존기간을 햇수로 바꿉니다.</b> 원본은 년, 월, 일을 두 자리씩 붙인 숫자입니다. <code>021000</code>은 2년 10개월 0일입니다.
         <div class="formula">햇수 = 년 + 월 ÷ 12 + 일 ÷ 365</div></li>
@@ -154,7 +154,7 @@
     <h2>1. Steps</h2>
     <ol class="steps">
       <li><b>Read one day of trades.</b> Each KOFIA over-the-counter bond trade file is one day. The bond name, remaining maturity and yield are used.</li>
-      <li><b>Remove duplicates.</b> Rows with the same trade hash are kept once. Rows without a hash are duplicates only if every other field matches. The chart on the monitor page skips this step (section 5).</li>
+      <li><b>Remove duplicates.</b> Rows with the same trade hash are kept once. Rows without a hash are duplicates only if every other field matches.</li>
       <li><b>Drop unusable yields.</b> Anything that is not a number, is 0% or lower, or is 30% or higher is removed.</li>
       <li><b>Convert remaining maturity to years.</b> The source packs years, months and days into two digits each. <code>021000</code> is 2 years, 10 months, 0 days.
         <div class="formula">years = Y + M ÷ 12 + D ÷ 365</div></li>
@@ -258,25 +258,25 @@
   <div class="card">
     <div class="ko">
     <h2>5. 어디에 쓰이나</h2>
-    <p>구간, 수익률 조건, 중앙값은 모든 곳에서 같습니다. <b>중복을 빼는지만 다릅니다.</b></p>
+    <p>세 곳 모두 1절의 순서를 그대로 따릅니다. 그래서 그래프에 보이는 값이 스프레드에서 빼는 값입니다.</p>
     <div class="tblwrap"><table class="cmp">
-      <tr><th>쓰이는 곳</th><th>중복 제거</th><th>코드</th></tr>
-      <tr><td>발행자 스프레드 (<a href="../monitor/">모니터</a>, <a href="../">사건별 시장 반응</a> 등)</td><td>함</td><td><code>build_issuers.py</code></td></tr>
-      <tr><td><a href="../monitor/">모니터</a>의 "국채 수익률 곡선" 그래프</td><td>안 함</td><td><code>build_dashboard.py</code></td></tr>
-      <tr><td><a href="../monitor/">모니터</a>의 종목별 상세 스프레드</td><td>안 함</td><td><code>build_bonds.py</code></td></tr>
+      <tr><th>쓰이는 곳</th><th>코드</th></tr>
+      <tr><td>발행자 스프레드 (<a href="../monitor/">모니터</a>, <a href="../">사건별 시장 반응</a> 등)</td><td><code>build_issuers.py</code></td></tr>
+      <tr><td><a href="../monitor/">모니터</a>의 "국채 수익률 곡선" 그래프</td><td><code>build_dashboard.py</code></td></tr>
+      <tr><td><a href="../monitor/">모니터</a>의 종목별 상세 스프레드</td><td><code>build_bonds.py</code></td></tr>
     </table></div>
-    <div class="warn"><b>그래서 그래프의 값과 스프레드에서 실제로 뺀 값이 조금 다를 수 있습니다.</b> 3절의 예에서 복사본을 남겨 두면 3Y는 3.885%가 아니라 3.870%가 됩니다. 실제 자료에서 차이가 얼마나 나는지는 아직 재지 않았습니다.</div>
+    <p class="src">2026-12-27까지 그래프와 종목별 상세는 중복 체결을 빼지 않고 계산했습니다. 다음 갱신 전까지는 그때 만든 값이 보입니다. 중복이 남으면 3절의 예에서 3Y는 3.885%가 아니라 3.870%가 됩니다.</p>
     </div>
     <div class="en">
     <h2>5. Where it is used</h2>
-    <p>Buckets, yield limits and the median are the same everywhere. <b>Only duplicate removal differs.</b></p>
+    <p>All three follow the steps in section 1, so the charted value is the value subtracted in spreads.</p>
     <div class="tblwrap"><table class="cmp">
-      <tr><th>Used in</th><th>Duplicates removed</th><th>Code</th></tr>
-      <tr><td>Issuer spreads (<a href="../monitor/">monitor</a>, <a href="../">market moves by event</a> and others)</td><td>Yes</td><td><code>build_issuers.py</code></td></tr>
-      <tr><td>"KTB Yield Curve" chart on the <a href="../monitor/">monitor</a></td><td>No</td><td><code>build_dashboard.py</code></td></tr>
-      <tr><td>Per-bond detail spreads on the <a href="../monitor/">monitor</a></td><td>No</td><td><code>build_bonds.py</code></td></tr>
+      <tr><th>Used in</th><th>Code</th></tr>
+      <tr><td>Issuer spreads (<a href="../monitor/">monitor</a>, <a href="../">market moves by event</a> and others)</td><td><code>build_issuers.py</code></td></tr>
+      <tr><td>"KTB Yield Curve" chart on the <a href="../monitor/">monitor</a></td><td><code>build_dashboard.py</code></td></tr>
+      <tr><td>Per-bond detail spreads on the <a href="../monitor/">monitor</a></td><td><code>build_bonds.py</code></td></tr>
     </table></div>
-    <div class="warn"><b>So a charted value can differ slightly from the value actually subtracted in spreads.</b> If the copy in section 3 were kept, 3Y would be 3.870% instead of 3.885%. The size of the difference in real data has not been measured yet.</div>
+    <p class="src">Until 2026-12-27 the chart and the per-bond details were calculated without removing duplicates, and those values stay on the page until the next data update. With the copy in section 3 kept, 3Y would be 3.870% instead of 3.885%.</p>
     </div>
   </div>
 

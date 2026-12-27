@@ -5,6 +5,9 @@ Outputs dashboard_data.json with:
   - spreads: daily credit spread (bp) by rating x tenor bucket vs KTB baseline
   - meta: coverage info
 
+Copy rows are dropped the same way as in build_issuers.py, so the curve is
+the baseline that issuer spreads subtract.
+
 Tenor parsing: trade 잔존기간 is YYMMDD-packed (e.g. '100000' -> 10y0m0d).
 """
 import glob
@@ -14,6 +17,8 @@ import re
 
 import numpy as np
 import pandas as pd
+
+from build_issuers import read_trades
 
 DATA = os.path.dirname(os.path.abspath(__file__))
 
@@ -38,7 +43,7 @@ def process_file(path):
     if not m:
         return None, None
     date = m.group(1)
-    df = pd.read_parquet(path, columns=["종목명", "잔존기간", "신용등급", "수익률"])
+    df = read_trades(path)
     df["수익률"] = pd.to_numeric(df["수익률"], errors="coerce")
     df = df.dropna(subset=["수익률"])
     df = df[(df["수익률"] > 0) & (df["수익률"] < 30)]
