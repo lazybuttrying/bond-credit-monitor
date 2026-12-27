@@ -80,6 +80,7 @@
   <a href="/bond-credit-monitor/structure/" data-i18n="nav_structure">차환 리스크·등급 내 분산</a>
   <a href="/bond-credit-monitor/divergence/" data-i18n="nav_divergence">신용-주식 괴리</a>
   <a href="/bond-credit-monitor/insurance/" data-i18n="nav_insurance">보험사 투자자 흐름</a>
+  <a href="/bond-credit-monitor/curve-method/" data-i18n="nav_curve_method">대표 커브 산출 방법</a>
 </div>
 <script>
 (function () {
@@ -158,12 +159,14 @@
     <p>하루 동안 장외에서 체결된 국고채권을 잔존기간 9개 구간으로 나누고, 구간마다 체결 수익률의 중앙값을 구해 이은 선입니다.
     이 사이트의 체결 기준 스프레드는 모두 같은 방식으로 구한 국채 값을 뺍니다.</p>
     <div class="formula">국채 커브(날짜, 구간) = 중앙값( 그날 그 구간에서 체결된 국고채권의 수익률 )</div>
+    <p><a href="../curve-method/">대표 커브 산출 방법</a>에 단계별 과정과 계산 예가 있습니다.</p>
     </div>
     <div class="en">
     <h2>2. KTB curve</h2>
     <p>Each day's OTC trades in Korea Treasury Bonds are split into nine remaining-maturity buckets. The curve joins the median traded yield of each bucket.
     Every trade-based spread on this site subtracts KTB values calculated this way.</p>
     <div class="formula">KTB curve(date, bucket) = median( yields of KTBs traded that day in that bucket )</div>
+    <p><a href="../curve-method/">How the KTB curve is built</a> has the steps and a worked example.</p>
     </div>
     <div class="chart-title" id="ktbTitle"></div>
     <div class="chart" id="ktbChart"></div>
