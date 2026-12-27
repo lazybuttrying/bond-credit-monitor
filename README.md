@@ -105,8 +105,9 @@ for validation, never as a dashboard input.
 ├── fetch_dart.py             # DART financials fetch
 ├── pages_deploy.py           # Cloudflare Pages deploy (site + request worker)
 ├── github_pages/             # Built site (main + sub-pages)
-│   └── curves/               # Definitions: KTB curve, traded market median,
-│                             #   quoted spread, market curve (hand-written)
+│   ├── curves/               # Definitions: KTB curve, traded market median,
+│   │                         #   quoted spread, market curve (hand-written)
+│   └── curve-method/         # Formulas behind the KTB, market, bank and corporate curves
 ├── backtest/                 # ECOS validation, backtests, benchmarks
 └── DASHBOARD_SPEC.md         # Dashboard specification
 ```
