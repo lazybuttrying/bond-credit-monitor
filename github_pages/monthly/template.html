@@ -505,7 +505,18 @@ function paintEventLoadError() {
     `<div style="color:#666;font-size:14px;padding:16px 0;">${t('event_load_fail')}</div>`;
 }
 const btnWrap = document.getElementById('eventBtns');
+// Oldest first, by the start date in the Korean label ("2026년 3월",
+// "2026년 7월 16일 ~ 9월 15일", "2026-09-04"). No day sorts as the 1st,
+// and an event without a date goes last.
+function eventTime(ev) {
+  const n = ((ev.date_label || '').split('~')[0].match(/\d+/g) || []).map(Number);
+  return n.length ? Date.UTC(n[0], (n[1] || 1) - 1, n[2] || 1) : Infinity;
+}
 function buildButtons() {
+  EVENTS.sort((a, b) => {
+    const x = eventTime(a), y = eventTime(b);
+    return x === y ? 0 : x - y;
+  });
   btnWrap.innerHTML = '';
   EVENTS.forEach(ev => {
     const b = document.createElement('button');
