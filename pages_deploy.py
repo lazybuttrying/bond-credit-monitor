@@ -15,7 +15,12 @@ Environment:
 Usage:
   pages_deploy.py --from-repo --dry-run   # show what would be sent, call nothing
   pages_deploy.py --from-repo             # deploy
+  pages_deploy.py --from-repo --preview   # deploy to a separate address only
   pages_deploy.py --bundle DIR            # deploy a prepared directory instead
+
+--preview leaves the live site alone. It sends the pages without the worker, so
+nothing there can read or write event requests, and under the path of the live
+site, so the links between the pages work.
 
 Bundle layout (both modes build the same thing):
   assets   every file under the site root except the special top-level files
@@ -167,7 +172,7 @@ def missing_files(files):
     return missing
 
 
-def deploy(cf, files, worker_js):
+def deploy(cf, files, worker_js, branch="main"):
     manifest, blobs = {}, {}
     for rel, path in files.items():
         data = path.read_bytes()
@@ -233,7 +238,7 @@ def deploy(cf, files, worker_js):
     print("upsert-hashes:", status)
 
     fields = [("manifest", json.dumps(manifest).encode(), None),
-              ("branch", b"main", None)]
+              ("branch", branch.encode(), None)]
     if worker_js is not None:
         inner, inner_ctype = multipart([
             ("metadata",
@@ -281,6 +286,8 @@ def main(argv=None):
                      help="a prepared directory with the worker at DIR/_worker.js")
     ap.add_argument("--dry-run", action="store_true",
                     help="list what would be sent; no network call, no credentials needed")
+    ap.add_argument("--preview", action="store_true",
+                    help="deploy the pages to a preview address, without the worker")
     args = ap.parse_args(argv)
 
     if args.from_repo:
@@ -327,6 +334,11 @@ def main(argv=None):
     cf = Cloudflare(token, account_id,
                     os.environ.get("CF_PAGES_PROJECT", "bond-credit-monitor"),
                     os.environ.get("CLOUDFLARE_API_BASE", DEFAULT_BASE))
+    if args.preview:
+        code = deploy(cf, {SITE_PREFIX.rstrip("/") + rel: path for rel, path in files.items()},
+                      None, branch="preview")
+        print(f"the pages are under {SITE_PREFIX} of the address above")
+        return code
     return deploy(cf, files, worker_js)
 
 

@@ -241,7 +241,8 @@ What can be downloaded again and what cannot:
 4. Run the workflow "Nightly data build" by hand, one mode after the other:
    `report` compares the file server, the bucket and the live site and changes
    nothing. `fetch` fills the bucket and carries on where it stopped when it is
-   run again. `build` also builds and checks the pages. `deploy` also deploys.
+   run again. `build` also builds and checks the pages. `preview` also puts them on a
+   separate Cloudflare address, without the request API. `deploy` also deploys.
 5. Set the repository variable `NIGHTLY_BUILD_ENABLED` to `true`. Until then
    the 22:40 KST schedule does nothing.
 
