@@ -489,7 +489,7 @@ def _process_file_cached(path, date, bi):
             os.path.getmtime(os.path.join(DATA, "build_issuers.py")))
         if fresh:
             return pd.read_parquet(cp)
-    r, _t = bi.process_file(path)
+    r, _t = bi.process_file_cached(path)
     if r is not None and len(r):
         os.makedirs(FRAME_CACHE_DIR, exist_ok=True)
         r.to_parquet(cp)

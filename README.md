@@ -103,6 +103,9 @@ for validation, never as a dashboard input.
 ├── check_alerts.py           # Anomaly alerts with cooldown
 ├── build_bonds.py            # Corporate-group contagion helper
 ├── fetch_dart.py             # DART financials fetch
+├── r2_store.py               # Trade data store on Cloudflare R2: move, pull, save
+├── fetch_trades.py           # New files from the file server into the bucket
+├── nightly_build.py          # All builders on a fresh clone, and the pre-deploy check
 ├── pages_deploy.py           # Cloudflare Pages deploy (site + request worker)
 ├── github_pages/             # Built site (main + sub-pages)
 │   ├── curves/               # Definitions: KTB curve, traded market median,
@@ -194,12 +197,70 @@ taken from the live site's published payloads and have no REIT,
 construction or real-estate values. A full build with the Parquet files
 recomputes them.
 
+## Data store on R2
+
+The trade data moves from one machine's disk to a private Cloudflare R2 bucket.
+The workflow `nightly-data.yml` then needs no machine that is always on. It
+fetches new files into the bucket, builds every page from a fresh clone, checks
+the result against the live site and deploys it.
+
+| Prefix | Contents | Rule |
+|---|---|---|
+| `raw/trades/`, `raw/issues/` | one Parquet file per day, as fetched | written once, never replaced |
+| `raw/reference/` | `dart_financials.json`, `backtest/` | written once |
+| `state/` | rating history, alert cooldowns, md5 record, FreeSIS tables | replaced by each build |
+| `state-history/` | daily copies of `state/` | kept for 30 days |
+| `build/` | the last deployed site and the computed JSON | can be rebuilt |
+
+R2 has no object versioning. The scripts never overwrite `raw/`, and a bucket
+lock rule on that prefix blocks deleting and overwriting for everyone else too.
+
+What can be downloaded again and what cannot:
+
+| Data | Source | If the local copy is lost |
+|---|---|---|
+| FreeSIS tables | public API, history back to 2010 | download again |
+| Stock closes, DART financials | public APIs | download again |
+| Rating history, computed JSON, pages | computed from the trade files | compute again |
+| Trade and issue files that the file server lists | file server | download again while the server runs |
+| Trade and issue files that it does not list | only the machine that has them | lost |
+| `backtest/`, alert cooldowns, `download.log` | only the machine that has them | lost, no page needs them |
+
+### Setup
+
+1. In Cloudflare, create the private bucket `bond-credit-monitor-data`. Do not
+   reuse the bucket of the request worker. Under Settings, add a bucket lock
+   rule for the prefix `raw/` with indefinite retention.
+2. Create an R2 API token with "Object Read & Write" for this bucket only, and
+   an API token with "Cloudflare Pages: Edit".
+3. In GitHub (Settings, Secrets and variables, Actions) add the secrets
+   `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `CLOUDFLARE_ACCOUNT_ID` and
+   `CLOUDFLARE_API_TOKEN`. The variable `R2_BUCKET` is needed only for another
+   bucket name.
+4. Run the workflow "Nightly data build" by hand, one mode after the other:
+   `report` compares the file server, the bucket and the live site and changes
+   nothing. `fetch` fills the bucket and carries on where it stopped when it is
+   run again. `build` also builds and checks the pages. `deploy` also deploys.
+5. Set the repository variable `NIGHTLY_BUILD_ENABLED` to `true`. Until then
+   the 22:40 KST schedule does nothing.
+
+If `report` names days that only the live site has, a build would delete them,
+and the check stops it. Those files have to come from the machine that built the
+site: `python3 r2_store.py upload ~/workspace/bond-data --dry-run`, then without
+`--dry-run`.
+
+The check stops a deployment that lacks trading days or more than 10% of the
+issuers of the live site. When stock prices or FreeSIS cannot be reached, the
+page concerned keeps its live version. GitHub disables schedules in a public
+repository after 60 days without activity.
+
 ## Services
 
 | Service | Responsibility |
 |---|---|
 | `bond-data-evening-fetch` (cron, 22:00 KST) | Fetch new daily files |
 | `bond-dashboard-refresh` (cron, 22:40 KST) | Aggregate, track ratings, build, alert |
+| `nightly-data.yml` (GitHub Actions, 22:40 KST) | Replaces the two above once `NIGHTLY_BUILD_ENABLED` is set |
 | GitHub Pages | Static dashboard serving |
 | Airflow trial (local, port 8080) | `bond_monitor_daily` DAG: design and verification only |
 

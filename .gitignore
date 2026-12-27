@@ -1,0 +1,27 @@
+__pycache__/
+
+# Trade data and state: kept in the private R2 bucket, never in this public repo
+result_today_*
+kofia_bis_bond_issue_*
+.ratings_state.json
+.credit_alerts_seen.json
+converted_md5.txt
+rating_changes.json
+freesis/data/
+freesis/raw/
+backtest/
+dart_financials.json
+
+# Built by the nightly run
+cache_frames/
+cache_issuers/
+issuers.json
+dashboard_data.json
+bonds.json
+structure_data.js
+divergence_data.js
+trends_data.js
+market_data.js
+github_pages/analysis-issuers/
+github_pages/intraday-data/
+github_pages/monthly/intraday_cache/

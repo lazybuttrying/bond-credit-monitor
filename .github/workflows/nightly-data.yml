@@ -1,0 +1,127 @@
+name: Nightly data build
+
+# Fetches new trade files into the private R2 bucket, builds the pages and
+# deploys them to Cloudflare. Setup and first run: README, "Data store on R2".
+#
+# The schedule does nothing until the repository variable NIGHTLY_BUILD_ENABLED
+# is "true". A manual run works without it and does only what its mode says.
+#
+# This repository is public and so are these logs. The scripts print file
+# names, counts and sizes, never file contents or credentials. Do not upload
+# the trade files as artifacts or put them in the Actions cache.
+
+on:
+  schedule:
+    - cron: "40 13 * * *" # 22:40 KST
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "report: compare only. fetch: fill the bucket. build: also build and check. deploy: also deploy"
+        type: choice
+        options: [report, fetch, build, deploy]
+        default: report
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-data
+  cancel-in-progress: false
+
+env:
+  MODE: ${{ inputs.mode || 'deploy' }}
+  R2_BUCKET: ${{ vars.R2_BUCKET }}
+
+jobs:
+  nightly:
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.NIGHTLY_BUILD_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install -q -r requirements-nightly.txt
+
+      - name: Compare the file server, the bucket and the live site
+        if: ${{ env.MODE == 'report' }}
+        env: &r2
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          python3 r2_store.py status
+          python3 fetch_trades.py --report
+
+      # A server that is down does not stop the build: the other sources may
+      # have news. The last step then marks the run as failed.
+      - name: Fetch new trade files into the bucket
+        id: fetch
+        if: ${{ env.MODE != 'report' }}
+        continue-on-error: true
+        env: *r2
+        run: python3 fetch_trades.py --max-minutes 240
+
+      # With trade files still to come, the pages would lack those days.
+      - name: Decide whether to build
+        id: plan
+        env:
+          BACKLOG: ${{ steps.fetch.outputs.backlog }}
+        run: |
+          if [ "$MODE" = build ] || [ "$MODE" = deploy ]; then
+            if [ "${BACKLOG:-0}" -gt 0 ]; then
+              echo "$BACKLOG trade files are still to be fetched, no build in this run"
+            else
+              echo "build=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+      - name: Pull the data
+        if: ${{ steps.plan.outputs.build == 'true' }}
+        env: *r2
+        run: python3 r2_store.py pull
+
+      - name: Fetch FreeSIS statistics
+        id: freesis
+        if: ${{ steps.plan.outputs.build == 'true' }}
+        continue-on-error: true
+        run: python3 nightly_build.py freesis
+
+      - name: Build the pages
+        if: ${{ steps.plan.outputs.build == 'true' }}
+        run: python3 nightly_build.py build
+
+      - name: Check against the live site
+        if: ${{ steps.plan.outputs.build == 'true' }}
+        run: |
+          python3 nightly_build.py check
+          python3 pages_deploy.py --from-repo --dry-run
+
+      - name: Save the state
+        if: ${{ steps.plan.outputs.build == 'true' }}
+        env: *r2
+        run: python3 r2_store.py push-state
+
+      - name: Deploy to Cloudflare
+        if: ${{ steps.plan.outputs.build == 'true' && env.MODE == 'deploy' }}
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python3 pages_deploy.py --from-repo
+
+      - name: Keep a copy of the deployed site
+        if: ${{ steps.plan.outputs.build == 'true' && env.MODE == 'deploy' }}
+        env: *r2
+        run: python3 r2_store.py push-build
+
+      - name: Report a source that failed
+        if: ${{ steps.fetch.outcome == 'failure' || steps.freesis.outcome == 'failure' }}
+        run: |
+          echo "file server: ${{ steps.fetch.outcome }}, FreeSIS: ${{ steps.freesis.outcome }}"
+          exit 1

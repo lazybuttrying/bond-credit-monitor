@@ -65,7 +65,7 @@ def compute_spreads():
     parts = []
     for f in sorted(glob.glob(os.path.join(bi.DATA, "result_today_*.xlsx.parquet"))):
         try:
-            r, _t = bi.process_file(f)
+            r, _t = bi.process_file_cached(f)
         except Exception:
             continue
         if r is not None and len(r):
