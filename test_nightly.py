@@ -18,6 +18,7 @@ from botocore.exceptions import ClientError
 
 import fetch_trades
 import nightly_build
+import pages_deploy
 import r2_store
 
 
@@ -257,9 +258,31 @@ class LiveCopyTest(unittest.TestCase):
             quiet(nightly_build.from_live_site, "insurance/index.html")
             self.assertTrue(get.call_args[0][0].endswith("/bond-credit-monitor/insurance/"))
             self.assertEqual((Path(tmp) / "insurance" / "index.html").read_bytes(), page)
+            # The page in the repository stays unless the live one is newer.
+            path = Path(tmp) / "insurance" / "index.html"
+            for mine, stays in ((b'"last": "2026-11-03"', True), (b'"last": "2026-11-02"', False)):
+                get.return_value = page + b'"last": "2026-11-03"'
+                path.write_bytes(mine)
+                quiet(nightly_build.from_live_site, "insurance/index.html")
+                self.assertEqual(path.read_bytes() == mine, stays)
+            get.return_value = page
             with self.assertRaises(RuntimeError):
                 nightly_build.from_live_site("market_data.js")
             self.assertFalse((Path(tmp) / "market_data.js").exists())
+
+
+class PreviewTest(unittest.TestCase):
+    def test_leaves_the_live_site_and_the_worker_alone(self):
+        env = {"CLOUDFLARE_API_TOKEN": "t", "CLOUDFLARE_ACCOUNT_ID": "a"}
+        with mock.patch.dict(os.environ, env), \
+                mock.patch("pages_deploy.missing_files", return_value={}), \
+                mock.patch("pages_deploy.deploy", return_value=0) as deploy:
+            quiet(pages_deploy.main, ["--from-repo", "--preview"])
+        files, worker = deploy.call_args[0][1:]
+        self.assertIn("/bond-credit-monitor/index.html", files)
+        self.assertTrue(all(f.startswith("/bond-credit-monitor/") for f in files))
+        self.assertIsNone(worker)
+        self.assertEqual(deploy.call_args[1], {"branch": "preview"})
 
 
 class CheckTest(unittest.TestCase):

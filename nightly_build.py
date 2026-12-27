@@ -126,6 +126,11 @@ def freesis():
     return code
 
 
+def last_day(page):
+    found = re.search(rb'"last": ?"([0-9-]+)"', page)
+    return found.group(1) if found else b""
+
+
 def from_live_site(rel):
     # The site redirects .../index.html to a path outside its own folder, and
     # answers an unknown path with the main page instead of an error.
@@ -133,6 +138,11 @@ def from_live_site(rel):
     if LIVE_MARKS[rel] not in data:
         raise RuntimeError(f"the live site has no {rel}")
     path = PAGES / rel
+    # The page in the repository has the current menu. Keep it unless the live
+    # one has newer data.
+    if path.exists() and b"" < last_day(data) <= last_day(path.read_bytes()):
+        print(f"kept the repository version of {rel}")
+        return
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
     print(f"kept the live version of {rel}")

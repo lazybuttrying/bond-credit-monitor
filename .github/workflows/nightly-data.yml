@@ -16,9 +16,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "report: compare only. fetch: fill the bucket. build: also build and check. deploy: also deploy"
+        description: "report: compare only. fetch: fill the bucket. build: also build and check. preview: also put the pages on a separate address. deploy: also deploy"
         type: choice
-        options: [report, fetch, build, deploy]
+        options: [report, fetch, build, preview, deploy]
         default: report
 
 permissions:
@@ -75,7 +75,7 @@ jobs:
         env:
           BACKLOG: ${{ steps.fetch.outputs.backlog }}
         run: |
-          if [ "$MODE" = build ] || [ "$MODE" = deploy ]; then
+          if [ "$MODE" = build ] || [ "$MODE" = preview ] || [ "$MODE" = deploy ]; then
             if [ -z "$BACKLOG" ]; then
               echo "the fetch broke down, see the step before"
               exit 1
@@ -111,6 +111,13 @@ jobs:
         if: ${{ steps.plan.outputs.build == 'true' }}
         env: *r2
         run: python3 r2_store.py push-state
+
+      - name: Put the pages on a preview address
+        if: ${{ steps.plan.outputs.build == 'true' && env.MODE == 'preview' }}
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python3 pages_deploy.py --from-repo --preview
 
       - name: Deploy to Cloudflare
         if: ${{ steps.plan.outputs.build == 'true' && env.MODE == 'deploy' }}
