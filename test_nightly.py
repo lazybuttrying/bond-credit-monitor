@@ -248,6 +248,20 @@ class FetchTest(unittest.TestCase):
         self.assertIn("in neither the server nor the bucket: 1 20261112", out)
 
 
+class LiveCopyTest(unittest.TestCase):
+    def test_takes_the_page_and_refuses_the_main_page(self):
+        page = b"<script>'x/sdykim-bond-credit-monitor/insurance'</script>"
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(nightly_build, "PAGES", Path(tmp)), \
+                mock.patch.object(nightly_build, "http_get", return_value=page) as get:
+            quiet(nightly_build.from_live_site, "insurance/index.html")
+            self.assertTrue(get.call_args[0][0].endswith("/bond-credit-monitor/insurance/"))
+            self.assertEqual((Path(tmp) / "insurance" / "index.html").read_bytes(), page)
+            with self.assertRaises(RuntimeError):
+                nightly_build.from_live_site("market_data.js")
+            self.assertFalse((Path(tmp) / "market_data.js").exists())
+
+
 class CheckTest(unittest.TestCase):
     def test_lost_history_stops_the_deployment(self):
         live = {"dates": ["20261020", "20261112"], "issuers": dict.fromkeys("abcdefghij")}
