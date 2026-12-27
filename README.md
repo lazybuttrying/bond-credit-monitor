@@ -107,7 +107,7 @@ for validation, never as a dashboard input.
 ├── github_pages/             # Built site (main + sub-pages)
 │   ├── curves/               # Definitions: KTB curve, traded market median,
 │   │                         #   quoted spread, market curve (hand-written)
-│   └── curve-method/         # How the KTB curve is built, step by step (hand-written)
+│   └── curve-method/         # Formulas behind the KTB, market, bank and corporate curves
 ├── backtest/                 # ECOS validation, backtests, benchmarks
 └── DASHBOARD_SPEC.md         # Dashboard specification
 ```
