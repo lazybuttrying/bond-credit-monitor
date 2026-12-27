@@ -131,17 +131,23 @@ def dedup_trades(df):
     return df[keep]
 
 
+def read_trades(path):
+    """BASE_COLS of one trade file, without copy rows. Files that lack a
+    dedup column are returned as they are."""
+    try:
+        df = pd.read_parquet(path, columns=BASE_COLS + DEDUP_EXTRA_COLS)
+        df = dedup_trades(df)
+        return df.drop(columns=[c for c in DEDUP_EXTRA_COLS if c in df.columns])
+    except Exception:
+        return pd.read_parquet(path, columns=BASE_COLS)
+
+
 def process_file(path):
     m = re.search(r"result_today_(\d{8})\.xlsx\.parquet$", path)
     if not m:
         return None
     date = m.group(1)
-    try:
-        df = pd.read_parquet(path, columns=BASE_COLS + DEDUP_EXTRA_COLS)
-        df = dedup_trades(df)
-        df = df.drop(columns=[c for c in DEDUP_EXTRA_COLS if c in df.columns])
-    except Exception:
-        df = pd.read_parquet(path, columns=BASE_COLS)
+    df = read_trades(path)
     df["수익률"] = to_num(df["수익률"])
     df["거래대금"] = to_num(df["거래대금"]).fillna(0)
     df = df.dropna(subset=["수익률"])

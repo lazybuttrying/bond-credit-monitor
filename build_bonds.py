@@ -11,7 +11,7 @@ import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_issuers import (
-    parse_issuer, parse_tenor_years, to_num,
+    parse_issuer, parse_tenor_years, read_trades, to_num,
     TENOR_EDGES, TENOR_LABELS, DATA,
 )
 
@@ -89,7 +89,7 @@ def main():
         if not m:
             continue
         date = m.group(1)
-        df = pd.read_parquet(fp, columns=["종목명", "잔존기간", "수익률", "거래대금"])
+        df = read_trades(fp)
         df["수익률"] = to_num(df["수익률"])
         df["거래대금"] = to_num(df["거래대금"]).fillna(0)
         df = df.dropna(subset=["수익률"])

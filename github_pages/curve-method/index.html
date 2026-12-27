@@ -397,13 +397,14 @@
     <div class="ko">
     <h2>8. 어느 자료로 계산하나, 한계는 무엇인가</h2>
     <div class="tblwrap"><table class="cmp">
-      <tr><th>쓰이는 곳</th><th>복사된 체결 제거</th><th>코드</th></tr>
-      <tr><td>4절, 5절의 스프레드</td><td>함</td><td><code>build_issuers.py</code>, <code>build_events.py</code></td></tr>
-      <tr><td>모니터의 "국채 수익률 곡선" 그래프</td><td>안 함</td><td><code>build_dashboard.py</code></td></tr>
-      <tr><td>모니터의 종목별 상세 스프레드</td><td>안 함</td><td><code>build_bonds.py</code></td></tr>
-      <tr><td>호가 스프레드</td><td>해당 없음</td><td><code>build_trends.py</code></td></tr>
+      <tr><th>쓰이는 곳</th><th>코드</th></tr>
+      <tr><td>4절, 5절의 스프레드</td><td><code>build_issuers.py</code>, <code>build_events.py</code></td></tr>
+      <tr><td>모니터의 "국채 수익률 곡선" 그래프</td><td><code>build_dashboard.py</code></td></tr>
+      <tr><td>모니터의 종목별 상세 스프레드</td><td><code>build_bonds.py</code></td></tr>
+      <tr><td>호가 스프레드</td><td><code>build_trends.py</code></td></tr>
     </table></div>
-    <div class="warn"><b>그래프의 국고채 값과 스프레드에서 실제로 뺀 값이 조금 다를 수 있습니다.</b> 3절의 예에서 복사본을 남겨 두면 3Y는 3.885%가 아니라 3.870%가 됩니다.</div>
+    <p>체결로 만드는 값은 모두 복사된 체결을 빼고 계산합니다. 그래서 그래프에 보이는 국고채 값이 스프레드에서 빼는 값입니다.</p>
+    <p class="src">2026-12-27까지 모니터의 국고채 그래프와 종목별 상세는 복사된 체결을 빼지 않았습니다. 다음 갱신 전까지는 그때 만든 값이 보입니다.</p>
     <ul>
       <li><b>체결이 적은 구간은 튈 수 있습니다.</b> <math display="inline"><mrow><msub><mi>C</mi><mi>t</mi></msub><mo stretchy="false">&#x00028;</mo><mi>b</mi><mo stretchy="false">&#x00029;</mo></mrow></math>에는 최소 체결 건수가 없어 한 건만 있어도 대표값이 됩니다. 그 값이 튀면 그날 그 구간의 스프레드가 모두 같은 폭으로 밀립니다.</li>
       <li><b>만기 차이가 스프레드에 섞입니다.</b> 커브가 우상향이면 구간 안에서 만기가 긴 채권은 넓게, 짧은 채권은 좁게 나옵니다.</li>
@@ -417,13 +418,14 @@
     <div class="en">
     <h2>8. Source code and limits</h2>
     <div class="tblwrap"><table class="cmp">
-      <tr><th>Used in</th><th>Copied trades removed</th><th>Code</th></tr>
-      <tr><td>Spreads in sections 4 and 5</td><td>Yes</td><td><code>build_issuers.py</code>, <code>build_events.py</code></td></tr>
-      <tr><td>"KTB Yield Curve" chart on the monitor</td><td>No</td><td><code>build_dashboard.py</code></td></tr>
-      <tr><td>Per-bond detail spreads on the monitor</td><td>No</td><td><code>build_bonds.py</code></td></tr>
-      <tr><td>Quoted spread</td><td>Not applicable</td><td><code>build_trends.py</code></td></tr>
+      <tr><th>Used in</th><th>Code</th></tr>
+      <tr><td>Spreads in sections 4 and 5</td><td><code>build_issuers.py</code>, <code>build_events.py</code></td></tr>
+      <tr><td>"KTB Yield Curve" chart on the monitor</td><td><code>build_dashboard.py</code></td></tr>
+      <tr><td>Per-bond detail spreads on the monitor</td><td><code>build_bonds.py</code></td></tr>
+      <tr><td>Quoted spread</td><td><code>build_trends.py</code></td></tr>
     </table></div>
-    <div class="warn"><b>The charted KTB value can differ slightly from the value actually subtracted in spreads.</b> If the copy in section 3 were kept, 3Y would be 3.870% instead of 3.885%.</div>
+    <p>Every trade-based value drops copied trades, so the charted KTB value is the value subtracted in spreads.</p>
+    <p class="src">Until 2026-12-27 the KTB chart and per-bond details on the monitor kept copied trades. Those values stay on the page until the next data update.</p>
     <ul>
       <li><b>Thin buckets can jump.</b> <math display="inline"><mrow><msub><mi>C</mi><mi>t</mi></msub><mo stretchy="false">&#x00028;</mo><mi>b</mi><mo stretchy="false">&#x00029;</mo></mrow></math> has no minimum trade count, so one trade can set it. If it is off, every spread in that bucket that day shifts by the same amount.</li>
       <li><b>Maturity differences leak into spreads.</b> When the curve slopes up, longer bonds in a bucket look too wide and shorter ones too tight.</li>
