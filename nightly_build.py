@@ -23,6 +23,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -37,6 +38,15 @@ FREESIS_TABLES = {"trade": "trade_status", "investor": "investor_otc",
 OVERLAP_DAYS = 7  # fetched again, so a day that failed is filled in later
 STALE_DAYS = 14  # longer than any holiday, so nothing newer means a failure
 MIN_ISSUER_SHARE = 0.9
+
+# Text that only the right file has, for the files taken from the live site.
+LIVE_MARKS = {
+    "divergence_data.js": b"window.DIVERGENCE =",
+    "market_data.js": b"window.MARKET =",
+    "insurance/index.html": b"sdykim-bond-credit-monitor/insurance'",
+}
+# Inputs of the builders and a page that is not on the live site.
+NOT_DEPLOYED = ("monthly", "intraday", "nav_fragment.html")
 
 # (command, files to take from the live site when it fails; None = required)
 STEPS = [
@@ -62,6 +72,26 @@ def run(cmd):
     return code
 
 
+def freesis_answers():
+    """One small request. From GitHub's servers FreeSIS times out or answers
+    with something else than data, and the full fetch takes minutes to fail."""
+    body = {"dmSearch": {"tmpV40": "1000000", "tmpV41": "1", "tmpV1": "D",
+                         "tmpV45": FREESIS_START, "tmpV46": "",
+                         "OBJ_NM": "STATBND0100000010BO"}}
+    req = urllib.request.Request(
+        "https://freesis.kofia.or.kr/meta/getMetaDataList.do",
+        data=json.dumps(body).encode(), method="POST",
+        headers={"Content-Type": "application/json; charset=utf-8",
+                 "User-Agent": "Mozilla/5.0", "X-Requested-With": "XMLHttpRequest"})
+    for _ in range(2):
+        try:
+            with urllib.request.urlopen(req, timeout=20) as res:
+                return bool(json.loads(res.read()).get("ds1"))
+        except Exception as err:
+            print(f"FreeSIS: {type(err).__name__}")
+    return False
+
+
 def freesis():
     """Fetch each table from its own last day on. A table that is not there
     yet starts at FREESIS_START. All of it can be downloaded again."""
@@ -70,6 +100,9 @@ def freesis():
     def last_day(path):
         return str(pd.read_parquet(path, columns=["date"])["date"].max())
 
+    if not freesis_answers():
+        print("FreeSIS does not answer with data", file=sys.stderr)
+        return 1
     base = HERE / "freesis"
     (base / "data").mkdir(exist_ok=True)
     (base / "raw").mkdir(exist_ok=True)
@@ -94,9 +127,14 @@ def freesis():
 
 
 def from_live_site(rel):
+    # The site redirects .../index.html to a path outside its own folder, and
+    # answers an unknown path with the main page instead of an error.
+    data = http_get(f"{SITE}/{rel.removesuffix('index.html')}", timeout=60)
+    if LIVE_MARKS[rel] not in data:
+        raise RuntimeError(f"the live site has no {rel}")
     path = PAGES / rel
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(http_get(f"{SITE}/{rel}", timeout=60))
+    path.write_bytes(data)
     print(f"kept the live version of {rel}")
 
 
@@ -113,8 +151,12 @@ def build():
             from_live_site(rel)
     if not (PAGES / "market_data.js").exists():
         from_live_site("market_data.js")
-    # A cache of the events builder. No page loads it.
-    shutil.rmtree(PAGES / "monthly" / "intraday_cache", ignore_errors=True)
+    for name in NOT_DEPLOYED:
+        path = PAGES / name
+        if path.is_dir():
+            shutil.rmtree(path)
+        else:
+            path.unlink(missing_ok=True)
     return 0
 
 

@@ -118,6 +118,13 @@ class StoreTest(unittest.TestCase):
             with self.assertRaises(r2_store.Conflict):
                 store.put("raw/a", b"2", overwrite=False)
 
+    def test_a_lock_on_the_whole_bucket_is_named(self):
+        self.store.check_state_writable()
+        r2_store.Store(FakeClient(("raw/",)), "b").check_state_writable()
+        with self.assertRaises(SystemExit) as stop:
+            r2_store.Store(FakeClient(("",)), "b").check_state_writable()
+        self.assertIn("raw/", str(stop.exception))
+
     def test_pull_restores_the_folder_with_the_newest_issue_file(self):
         quiet(r2_store.upload, self.store, self.data_folder(), False)
         dst = self.dir / "dst"
@@ -230,7 +237,7 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(self.fetch(down)[0], (0, 2))
 
     def test_server_without_files_is_reported(self):
-        self.assertEqual(self.fetch({})[0], (3, None))
+        self.assertEqual(self.fetch({})[0], (3, 0))
 
     def test_report_names_days_that_only_the_live_site_has(self):
         Handler.files = {"result_today_20261020.xlsx": b"x"}
@@ -239,6 +246,20 @@ class FetchTest(unittest.TestCase):
             code, out = quiet(fetch_trades.report, self.store)
         self.assertEqual(code, 0)
         self.assertIn("in neither the server nor the bucket: 1 20261112", out)
+
+
+class LiveCopyTest(unittest.TestCase):
+    def test_takes_the_page_and_refuses_the_main_page(self):
+        page = b"<script>'x/sdykim-bond-credit-monitor/insurance'</script>"
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(nightly_build, "PAGES", Path(tmp)), \
+                mock.patch.object(nightly_build, "http_get", return_value=page) as get:
+            quiet(nightly_build.from_live_site, "insurance/index.html")
+            self.assertTrue(get.call_args[0][0].endswith("/bond-credit-monitor/insurance/"))
+            self.assertEqual((Path(tmp) / "insurance" / "index.html").read_bytes(), page)
+            with self.assertRaises(RuntimeError):
+                nightly_build.from_live_site("market_data.js")
+            self.assertFalse((Path(tmp) / "market_data.js").exists())
 
 
 class CheckTest(unittest.TestCase):

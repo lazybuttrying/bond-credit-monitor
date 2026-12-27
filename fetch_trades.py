@@ -12,7 +12,8 @@ The manners of download.sh stay: one file at a time, 3 seconds apart, and a
 stop after 5 failures in a row. A missing file answers 500, not 404.
 
 Exit code 3: the server could not be reached. With GITHUB_OUTPUT set, writes
-backlog=N, the number of listed trade files that this run did not get to.
+backlog=N, the number of listed trade files that this run did not get to. A run
+that breaks down writes none, and then nothing must be built.
 """
 import argparse
 import html
@@ -125,7 +126,7 @@ def fetch(store, max_minutes):
         listed = server_files()
     except Exception as err:
         print(f"file server: {type(err).__name__}", file=sys.stderr)
-        return 3, None
+        return 3, 0
     stored = {k.rsplit("/", 1)[1] for k in
               [*store.list("raw/trades/"), *store.list("raw/issues/")]}
     record = Md5Record(store)
@@ -236,8 +237,9 @@ def main(argv=None):
     store = Store.from_env()
     if args.report:
         return report(store)
+    store.check_state_writable()
     code, backlog = fetch(store, args.max_minutes)
-    if backlog is not None and os.environ.get("GITHUB_OUTPUT"):
+    if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:
             f.write(f"backlog={backlog}\n")
     return code

@@ -230,7 +230,8 @@ What can be downloaded again and what cannot:
 
 1. In Cloudflare, create the private bucket `bond-credit-monitor-data`. Do not
    reuse the bucket of the request worker. Under Settings, add a bucket lock
-   rule for the prefix `raw/` with indefinite retention.
+   rule for the prefix `raw/` with indefinite retention. A rule without that
+   prefix locks `state/` and `build/` too, and the run then stops.
 2. Create an R2 API token with "Object Read & Write" for this bucket only, and
    an API token with "Cloudflare Pages: Edit".
 3. In GitHub (Settings, Secrets and variables, Actions) add the secrets

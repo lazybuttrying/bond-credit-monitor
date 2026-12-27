@@ -134,6 +134,21 @@ class Store:
             raise RuntimeError(f"{key}: content changed on the way to the bucket")
         return True
 
+    def check_state_writable(self):
+        """Stop with a plain message when a bucket lock covers more than raw/.
+        Such a lock lets the first write of a key through and refuses the
+        next, so state/ could never be updated."""
+        from botocore.exceptions import ClientError
+
+        try:
+            for _ in range(2):
+                self.put("state/.write-check", b"ok", overwrite=True)
+        except ClientError as err:
+            if err.response.get("Error", {}).get("Code") != "ObjectLockedByBucketPolicy":
+                raise
+            sys.exit("A bucket lock rule covers state/. In the bucket's settings, "
+                     "limit the rule to the prefix raw/ and run this again.")
+
     def download(self, key, path):
         data = self.get(key)
         if data is None:
