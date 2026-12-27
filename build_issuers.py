@@ -76,6 +76,8 @@ def industry_of(issuer: str) -> str:
         return "특수채"
     if "지방채" in issuer:
         return "지방채"
+    if "오일뱅크" in issuer:  # HD현대오일뱅크 is a refiner, not a bank
+        return "일반기업"
     if "은행" in issuer or "뱅크" in issuer:
         return "은행"
     if "카드" in issuer:
