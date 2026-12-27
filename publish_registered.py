@@ -112,7 +112,9 @@ def main():
         print("registered events already in page, nothing to do")
         return 0
     if merged != current:
-        blob = json.dumps({"events": merged}, ensure_ascii=False)
+        # The list sits inside a <script> element, which "</script>" in a
+        # title would close.
+        blob = json.dumps({"events": merged}, ensure_ascii=False).replace("<", "\\u003c")
         with open(args.html, "w", encoding="utf-8") as f:
             f.write(html[:start] + blob + html[end:])
     added = [e["id"] for e in registry

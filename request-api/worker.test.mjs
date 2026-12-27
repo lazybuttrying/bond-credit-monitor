@@ -143,8 +143,8 @@ test('approval: the key alone does not approve, a GET only shows a button, a POS
   const done = await s.call(url(tok), { method: 'POST' });
   assert.equal(done.status, 200);
   assert.ok(s.env.REQUESTS.m.has('approvals/' + base));
-  assert.match(done.text, /아직 등록되지 않았습니다/, 'approval does not register the event');
-  assert.match((await s.call(url(tok))).text, /이미 승인/);
+  assert.match((await s.call(url(tok))).text, /등록을 기다리고/);
+  assert.equal((await s.call(url())).status, 403, 'the key alone does not show the state either');
 
   assert.equal((await s.call('/api/approve-request?key=requests/missing.json&t=' + tok)).status, 404);
   assert.equal((await s.call('/api/approve-request?key=bad&t=' + tok)).status, 400);
@@ -199,6 +199,72 @@ test('claim is exclusive, goes stale after 15 minutes, and refuses a decided req
   assert.equal(after.body.claimed, false);
   assert.equal(after.body.reason, 'has_verdict');
   assert.equal((await s.call('/api/admin/claim?key=requests/missing.json', { method: 'POST', token: TOKEN })).status, 404);
+});
+
+// Submits and approves a request. Returns its key, storage name and approval path.
+async function approve(s) {
+  const key = (await submit(s.call)).body.key;
+  const path = '/api/approve-request?key=' + key + '&t=' + JSON.parse(s.env.REQUESTS.m.get(key)).approve_token;
+  assert.equal((await s.call(path, { method: 'POST' })).status, 200);
+  return { key, base: key.slice('requests/'.length), path };
+}
+
+test('an approval starts the registration workflow, a refused one does not', async () => {
+  const f = stubFetch();
+  try {
+    const s = setup({ GH_DISPATCH_TOKEN: 't', FIRE_MAX_PER_HOUR: '1' });
+    const { key } = await approve(s); await s.settle();
+    const started = f.calls.map(c => c.url.split('/').at(-2));
+    assert.deepEqual(started, ['check-requests.yml', 'register-approved.yml'], 'the hourly cap is for submissions only');
+    assert.deepEqual(JSON.parse(f.calls[1].init.body), { ref: 'main' });
+    await s.call('/api/approve-request?key=' + key + '&t=' + 'x'.repeat(64), { method: 'POST' }); await s.settle();
+    assert.equal(f.calls.length, 2);
+
+    globalThis.fetch = async () => { throw new Error('network down'); };
+    await approve(s); await s.settle();
+  } finally { f.restore(); }
+});
+
+test('approved lists only token-checked approvals without a final outcome', async () => {
+  const s = setup({ ADMIN_TOKEN: TOKEN });
+  const list = async () => (await s.call('/api/admin/approved', { token: TOKEN })).body.approved;
+  const post = (key, body) => s.call('/api/admin/registration?key=' + key, { method: 'POST', token: TOKEN, body });
+  assert.equal((await s.call('/api/admin/approved')).status, 401);
+
+  // An earlier worker stored approvals from the key alone. The owner can still approve those.
+  const old = (await submit(s.call)).body.key;
+  const oldBase = old.slice('requests/'.length);
+  s.env.REQUESTS.m.set('approvals/' + oldBase, JSON.stringify({ request_key: old, article_url: 'https://e.example/' }));
+  assert.deepEqual(await list(), []);
+  assert.equal((await post(old, { status: 'registered', event_id: 'x' })).status, 404);
+  const tok = JSON.parse(s.env.REQUESTS.m.get(old)).approve_token;
+  assert.match((await s.call('/api/approve-request?key=' + old + '&t=' + tok)).text, /<form method="post">/);
+
+  const a = await approve(s);
+  assert.deepEqual(await list(), [{ key: a.key, article_url: 'https://news.example/a1', attempts: 0 }],
+    'no requester email, note or token');
+  assert.equal((await post(a.key, { status: 'nope' })).status, 400);
+  assert.equal((await post(a.key, { status: 'retry' })).body.attempts, 1);
+  assert.equal((await post(a.key, { status: 'retry' })).body.attempts, 2);
+  assert.equal((await list())[0].attempts, 2);
+  assert.equal((await post(a.key, { status: 'registered', event_id: 'reg-20260904-1' })).status, 200);
+  assert.deepEqual(await list(), []);
+  assert.equal((await post(a.key, { status: 'failed' })).status, 409, 'written once');
+});
+
+test('the approval link shows what became of the registration', async () => {
+  const s = setup({ ADMIN_TOKEN: TOKEN });
+  for (const [body, want] of [
+    [{ status: 'registered', event_id: 'reg-20260904-1' }, /등록된 사건[^]*reg-20260904-1/],
+    [{ status: 'duplicate' }, /이미 등록된 사건/],
+    [{ status: 'failed', reason: 'offshore', reason_ko: '해외 <b>채권' }, /등록하지 못한 요청[^]*해외 &lt;b&gt;채권/],
+  ]) {
+    const a = await approve(s);
+    await s.call('/api/admin/registration?key=' + a.key, { method: 'POST', token: TOKEN, body });
+    const seen = await s.call(a.path);
+    assert.match(seen.text, want);
+    assert.equal(seen.text.includes('<form'), false);
+  }
 });
 
 test('claim counts the attempts, so the checker can give up', async () => {
