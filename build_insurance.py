@@ -245,7 +245,7 @@ const P = /*INSURANCE_JSON*/;
       nav_trends: "All trends by industry", nav_concepts: "Credit concepts guide",
       nav_structure: "Refinancing and dispersion", nav_divergence: "Credit-equity divergence",
       nav_monthly: "Market moves by event", nav_intraday: "Intraday trade flow",
-      nav_insurance: "Insurer flows", nav_curve_method: "How the KTB curve is built",
+      nav_insurance: "Insurer flows", nav_curve_method: "How the benchmark curves are built",
       lang_btn: "한"
     }
   };

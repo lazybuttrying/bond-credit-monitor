@@ -202,7 +202,7 @@ HTML = """<!DOCTYPE html>
       count: n => `${n} issuers · 20d rolling median`,
       meta: (days, first, last) => `Last ${days} trading days (${first} ~ ${last}) · 20-trading-day rolling median · most liquid issuers`,
       nav_logo: "Corporate Bond Credit Monitor", nav_menu: "Menu ▾", nav_monitor: "Monitor", nav_trends: "All trends by industry", nav_concepts: "Credit concepts guide",
-      nav_structure: "Refinancing & dispersion", nav_divergence: "Credit-equity divergence", nav_insurance: "Insurer flows", nav_curve_method: "How the KTB curve is built",
+      nav_structure: "Refinancing & dispersion", nav_divergence: "Credit-equity divergence", nav_insurance: "Insurer flows", nav_curve_method: "How the benchmark curves are built",
       nav_monthly: "Market moves by event", nav_intraday: "Intraday trade flow",
       lang_btn: "한",
     }

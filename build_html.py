@@ -223,7 +223,7 @@ en: {
   nav_trends: "All trends by industry",
   nav_concepts: "Credit concepts guide",
   nav_structure: "Refinancing & dispersion",
-  nav_divergence: "Credit-equity divergence", nav_insurance: "Insurer flows", nav_curve_method: "How the KTB curve is built",
+  nav_divergence: "Credit-equity divergence", nav_insurance: "Insurer flows", nav_curve_method: "How the benchmark curves are built",
   nav_monthly: "Market moves by event",
   nav_intraday: "Intraday trade flow",
   rating_title: "Recent Rating Changes",
