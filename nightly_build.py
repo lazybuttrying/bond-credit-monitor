@@ -23,6 +23,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.error
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -70,6 +71,13 @@ def freesis():
     def last_day(path):
         return str(pd.read_parquet(path, columns=["date"])["date"].max())
 
+    try:
+        http_get("https://freesis.kofia.or.kr/", timeout=20, tries=2, wait=5)
+    except urllib.error.HTTPError:
+        pass  # it answers
+    except Exception as err:
+        print(f"FreeSIS is not reachable: {type(err).__name__}", file=sys.stderr)
+        return 1
     base = HERE / "freesis"
     (base / "data").mkdir(exist_ok=True)
     (base / "raw").mkdir(exist_ok=True)

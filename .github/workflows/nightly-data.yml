@@ -68,14 +68,18 @@ jobs:
         env: *r2
         run: python3 fetch_trades.py --max-minutes 240
 
-      # With trade files still to come, the pages would lack those days.
+      # With trade files still to come, the pages would lack those days. No
+      # number at all means that the fetch broke down.
       - name: Decide whether to build
         id: plan
         env:
           BACKLOG: ${{ steps.fetch.outputs.backlog }}
         run: |
           if [ "$MODE" = build ] || [ "$MODE" = deploy ]; then
-            if [ "${BACKLOG:-0}" -gt 0 ]; then
+            if [ -z "$BACKLOG" ]; then
+              echo "the fetch broke down, see the step before"
+              exit 1
+            elif [ "$BACKLOG" -gt 0 ]; then
               echo "$BACKLOG trade files are still to be fetched, no build in this run"
             else
               echo "build=true" >> "$GITHUB_OUTPUT"
@@ -121,7 +125,16 @@ jobs:
         run: python3 r2_store.py push-build
 
       - name: Report a source that failed
-        if: ${{ steps.fetch.outcome == 'failure' || steps.freesis.outcome == 'failure' }}
+        env:
+          FETCH: ${{ steps.fetch.outcome }}
+          FREESIS: ${{ steps.freesis.outcome }}
+        # FreeSIS did not answer GitHub's servers on 2026-12-27. That is only a
+        # warning, so that a failed run still means something new.
         run: |
-          echo "file server: ${{ steps.fetch.outcome }}, FreeSIS: ${{ steps.freesis.outcome }}"
-          exit 1
+          if [ "$FREESIS" = failure ]; then
+            echo "::warning::FreeSIS was not reachable, its pages keep the live version"
+          fi
+          if [ "$FETCH" = failure ]; then
+            echo "the fetch from the file server failed, see that step"
+            exit 1
+          fi

@@ -118,6 +118,13 @@ class StoreTest(unittest.TestCase):
             with self.assertRaises(r2_store.Conflict):
                 store.put("raw/a", b"2", overwrite=False)
 
+    def test_a_lock_on_the_whole_bucket_is_named(self):
+        self.store.check_state_writable()
+        r2_store.Store(FakeClient(("raw/",)), "b").check_state_writable()
+        with self.assertRaises(SystemExit) as stop:
+            r2_store.Store(FakeClient(("",)), "b").check_state_writable()
+        self.assertIn("raw/", str(stop.exception))
+
     def test_pull_restores_the_folder_with_the_newest_issue_file(self):
         quiet(r2_store.upload, self.store, self.data_folder(), False)
         dst = self.dir / "dst"
@@ -230,7 +237,7 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(self.fetch(down)[0], (0, 2))
 
     def test_server_without_files_is_reported(self):
-        self.assertEqual(self.fetch({})[0], (3, None))
+        self.assertEqual(self.fetch({})[0], (3, 0))
 
     def test_report_names_days_that_only_the_live_site_has(self):
         Handler.files = {"result_today_20261020.xlsx": b"x"}
