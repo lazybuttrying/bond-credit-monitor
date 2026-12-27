@@ -1,0 +1,56 @@
+name: Register approved requests
+
+# Registers the event requests that the owner approved, with a plain script, no
+# AI: register_approved.py. The request worker starts this workflow as soon as
+# the owner presses the approve button (workflow_dispatch).
+# check-requests-hourly.yml calls it every hour and picks up anything that was
+# missed. Nothing runs until the repository variable REQUEST_CHECKER_ENABLED is
+# "true".
+#
+# This repository is public and so are these logs. The script prints a short id,
+# the outcome and the event id, never the request key.
+
+on:
+  workflow_dispatch: {}
+  workflow_call: {}
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  register:
+    if: ${{ vars.REQUEST_CHECKER_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Not the group of register-event.yml: GitHub keeps one waiting run per
+    # group, so sharing it could drop a waiting issue registration. The script
+    # copes with a push from there.
+    concurrency:
+      group: register-approved
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Register approved requests
+        id: register
+        env:
+          REQUEST_API_BASE: ${{ vars.REQUEST_API_BASE }}
+          REQUEST_API_TOKEN: ${{ secrets.REQUEST_API_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 register_approved.py --push
+
+      # A push with this token does not start publish-registered.yml by itself.
+      - name: Publish the registered events
+        if: ${{ !cancelled() && steps.register.outputs.publish == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run publish-registered.yml --ref main

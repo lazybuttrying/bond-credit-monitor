@@ -142,6 +142,12 @@ class Api:
     def verdict(self, key, body):
         return self.call("POST", "/admin/verdict?key=" + key, body)
 
+    def approved(self):
+        return self.field("/admin/approved", "approved")
+
+    def registration(self, key, body):
+        return self.call("POST", "/admin/registration?key=" + key, body)
+
     def approve_url(self, key, token):
         return f"{self.base}/approve-request?key={key}&t={token}"
 
@@ -204,7 +210,7 @@ def rejected_lines(record, reason_ko):
     ]
 
 
-APPROVE_NOTE = "승인 링크를 열어 버튼을 누르면 승인이 기록됩니다. 사건 등록은 따로 진행해야 합니다."
+APPROVE_NOTE = "승인 링크를 열어 버튼을 누르면 사건이 자동으로 등록됩니다. 같은 링크를 다시 열면 결과를 볼 수 있습니다."
 
 
 def owner_email(api, key, record, result):
@@ -265,15 +271,18 @@ def send_mail(settings, subject, body):
         conn.send_message(msg)
 
 
-def run_check(url, script, registry, data, on_progress, limit=CHECK_LIMIT):
+def run_check(url, script, registry, data, on_progress, limit=CHECK_LIMIT, dry_run=True):
     """Run the check as a subprocess and call on_progress(steps) whenever its
     progress file changes. Returns (exit code, result dict or None). A check
-    that runs longer than limit seconds is stopped: its exit code is None."""
+    that runs longer than limit seconds is stopped: its exit code is None.
+    With dry_run=False the script also adds the event to the registry."""
     fd, pfile = tempfile.mkstemp(prefix="progress-", suffix=".json")
     os.close(fd)
     os.remove(pfile)
-    cmd = [sys.executable, script, "--url", url, "--dry-run",
+    cmd = [sys.executable, script, "--url", url,
            "--registry", registry, "--data", data, "--progress-file", pfile]
+    if dry_run:
+        cmd.append("--dry-run")
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             text=True)
     out = {}
@@ -354,12 +363,17 @@ def last_verdict(result):
 
 
 def write_verdict(api, key, verdict, summary):
-    """Write a verdict, trying again when no answer came back: an accepted
-    request that stays pending would be emailed again. Returns True when it was
-    written."""
+    """Write a verdict. An accepted request that stays pending would be emailed
+    again, so a lost answer is tried again."""
+    return write_once(api.verdict, key, verdict, summary)
+
+
+def write_once(write, key, body, summary):
+    """Call write(key, body), which the worker accepts once per key, and try
+    again when no answer came back. Returns True when it was written."""
     for attempt in range(1, VERDICT_TRIES + 1):
         try:
-            api.verdict(key, verdict)
+            write(key, body)
             return True
         except ApiError as e:
             if e.status == 409 and attempt > 1:

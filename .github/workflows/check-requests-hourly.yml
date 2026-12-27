@@ -1,7 +1,7 @@
 name: Check event requests hourly
 
-# Backs up the start that the request worker makes for each request. Kept apart
-# from check-requests.yml: see the note there.
+# Backs up the starts that the request worker makes for each request and for
+# each approval. Kept apart from check-requests.yml: see the note there.
 
 on:
   schedule:
@@ -14,4 +14,12 @@ jobs:
   check:
     if: ${{ vars.REQUEST_CHECKER_ENABLED == 'true' }}
     uses: ./.github/workflows/check-requests.yml
+    secrets: inherit
+
+  register:
+    if: ${{ vars.REQUEST_CHECKER_ENABLED == 'true' }}
+    permissions:
+      contents: write
+      actions: write
+    uses: ./.github/workflows/register-approved.yml
     secrets: inherit

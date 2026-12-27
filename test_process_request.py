@@ -96,7 +96,7 @@ class RunMail(unittest.TestCase):
     def test_one_accepted_request_gets_the_plain_single_email(self):
         mail = pr.build_mail(API, [self.ok], [])
         self.assertEqual(mail["subject"], pr.EMAIL_SUBJECT)
-        self.assertIn("사건 등록은 따로 진행해야 합니다", mail["body"])
+        self.assertIn("버튼을 누르면 사건이 자동으로 등록됩니다", mail["body"])
 
     def test_one_rejected_request_gets_a_rejection_email_with_the_reason(self):
         mail = pr.build_mail(API, [], [self.bad])

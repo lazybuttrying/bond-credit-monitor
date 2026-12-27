@@ -4,8 +4,10 @@
 // request as a JSON object in the owner's R2 bucket (binding
 // REQUESTS, prefix requests/). A scheduled check picks new objects
 // up and reports them to the owner. The approve endpoint records an
-// owner approval (prefix approvals/) for a stored request. Nothing here
-// registers the approved event: that is a separate step (see README.md).
+// owner approval (prefix approvals/) for a stored request and starts the
+// workflow that registers the approved event (register-approved.yml). The
+// result comes back through /api/admin/registration, and the approval link
+// shows it.
 //
 // Checker access. The checker is a GitHub Actions workflow (check-requests.yml)
 // and no AI is involved. It never touches R2 directly. It uses the
@@ -18,7 +20,9 @@
 //
 // Approval. Each request gets a random approve_token that is kept in the stored
 // record and never returned to the submitter. The owner's approval link carries
-// it, because the submitter knows the request key.
+// it, because the submitter knows the request key. An approval is marked
+// token_checked. Only marked ones are registered: an earlier worker recorded
+// approvals from the key alone, so the submitter could have made them.
 
 function json(obj, status) {
   return new Response(JSON.stringify(obj), {
@@ -80,11 +84,8 @@ const NAME_OK = /^[A-Za-z0-9._-]+$/;
 async function fireChecker(env, key) {
   try {
     if (!env.GH_DISPATCH_TOKEN) return;
-    const repo = String(env.GH_REPO || 'lazybuttrying/bond-credit-monitor');
-    const workflow = String(env.GH_WORKFLOW || 'check-requests.yml');
-    const parts = repo.split('/');
-    if (parts.length !== 2 || !NAME_OK.test(parts[0]) || !NAME_OK.test(parts[1])) return;
-    if (!/^[A-Za-z0-9._-]+\.ya?ml$/.test(workflow)) return;
+    const target = dispatchUrl(env, env.GH_WORKFLOW || 'check-requests.yml');
+    if (!target) return;
     const max = Number(env.FIRE_MAX_PER_HOUR) || 10;
     const capKey = 'meta/fires-' + new Date().toISOString().slice(0, 13) + '.json';
     let used = 0;
@@ -94,20 +95,43 @@ async function fireChecker(env, key) {
     await env.REQUESTS.put(capKey, JSON.stringify({ count: used + 1 }), {
       httpMetadata: { contentType: 'application/json' },
     });
-    await fetch('https://api.github.com/repos/' + repo + '/actions/workflows/' + workflow + '/dispatches', {
-      method: 'POST',
-      headers: {
-        'Authorization': 'Bearer ' + env.GH_DISPATCH_TOKEN,
-        'Accept': 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28',
-        'User-Agent': 'bond-credit-monitor-worker',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ ref: 'main' }),
-    });
+    await dispatch(env, target);
   } catch (e) {
     // swallowed on purpose, see above
   }
+}
+
+// Start the registration of approved requests. Only the owner can approve, so
+// there is no hourly cap. A missed start is covered by the hourly schedule.
+async function fireRegistration(env) {
+  try {
+    const target = env.GH_DISPATCH_TOKEN && dispatchUrl(env, 'register-approved.yml');
+    if (target) await dispatch(env, target);
+  } catch (e) {
+    // the approval is stored, the hourly run picks it up
+  }
+}
+
+function dispatchUrl(env, workflow) {
+  const repo = String(env.GH_REPO || 'lazybuttrying/bond-credit-monitor');
+  const parts = repo.split('/');
+  if (parts.length !== 2 || !NAME_OK.test(parts[0]) || !NAME_OK.test(parts[1])) return null;
+  if (!/^[A-Za-z0-9._-]+\.ya?ml$/.test(String(workflow))) return null;
+  return 'https://api.github.com/repos/' + repo + '/actions/workflows/' + workflow + '/dispatches';
+}
+
+function dispatch(env, target) {
+  return fetch(target, {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Bearer ' + env.GH_DISPATCH_TOKEN,
+      'Accept': 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'User-Agent': 'bond-credit-monitor-worker',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ ref: 'main' }),
+  });
 }
 
 async function handleStatus(request, env) {
@@ -163,7 +187,25 @@ function esc(s) {
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-async function handleApprove(request, env) {
+// What became of an approved request, for the owner's approval link.
+function registrationPage(reg) {
+  if (!reg) {
+    return page('승인된 요청',
+      '<p>승인이 기록되어 있고 사건 등록을 기다리고 있습니다. 잠시 후 이 링크를 다시 열어 주세요.</p>');
+  }
+  if (reg.status === 'registered') {
+    return page('등록된 사건',
+      '<p>사건이 등록되었습니다. 사이트에는 다음 게시 때 나타납니다.</p><p>사건 번호: ' + esc(reg.event_id || '') + '</p>');
+  }
+  if (reg.status === 'duplicate') {
+    return page('이미 등록된 사건', '<p>같은 사건이 이미 등록되어 있어 새로 등록하지 않았습니다.</p>');
+  }
+  return page('등록하지 못한 요청',
+    '<p>승인은 되었지만 사건을 등록하지 못했습니다.</p><p>사유: '
+    + esc(reg.reason_ko || reg.reason || '알 수 없음') + '</p>');
+}
+
+async function handleApprove(request, env, ctx) {
   if (request.method !== 'GET' && request.method !== 'POST') {
     return page('잘못된 요청', '<p>이 링크는 브라우저로 여는 승인 링크입니다.</p>', 405);
   }
@@ -174,10 +216,6 @@ async function handleApprove(request, env) {
     return page('잘못된 승인 링크', '<p>승인 링크 형식이 올바르지 않습니다.</p>', 400);
   }
   const base = key.slice('requests/'.length);
-  const already = await env.REQUESTS.get('approvals/' + base);
-  if (already) {
-    return page('이미 승인된 요청', '<p>이 요청의 승인은 이미 기록되어 있습니다. 등록은 따로 진행해야 합니다.</p>');
-  }
   const stored = await env.REQUESTS.get(key);
   if (!stored) {
     return page('찾을 수 없는 요청', '<p>해당 요청이 존재하지 않거나 이미 처리되었습니다.</p>', 404);
@@ -193,6 +231,12 @@ async function handleApprove(request, env) {
   if (expected.length < 32 || !sameSecret(token, expected)) {
     return page('승인할 수 없는 링크', '<p>승인 링크가 올바르지 않거나 오래된 링크입니다.</p>', 403);
   }
+  const prior = await env.REQUESTS.get('approvals/' + base);
+  const approval = prior ? await readJson(prior) : null;
+  if (approval && approval.token_checked === true) {
+    const reg = await env.REQUESTS.get('registrations/' + base);
+    return registrationPage(reg ? (await readJson(reg)) || {} : null);
+  }
   if (request.method === 'GET') {
     // Opening the link only shows a button. Link previews and scanners open
     // links, so a GET never approves.
@@ -207,12 +251,15 @@ async function handleApprove(request, env) {
       request_key: key,
       article_url: record.article_url || '',
       requester_email: record.requester_email || '',
+      token_checked: true,
     }, null, 2), { httpMetadata: { contentType: 'application/json' } });
   } catch (e) {
     return page('승인 저장 실패', '<p>승인 기록 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.</p>', 502);
   }
+  if (ctx && ctx.waitUntil) ctx.waitUntil(fireRegistration(env));
   return page('승인이 기록되었습니다',
-    '<p>사건은 아직 등록되지 않았습니다. 등록은 따로 진행해야 합니다.</p>'
+    '<p>사건을 자동으로 등록합니다. 보통 몇 분, 늦어도 한두 시간 안에 끝납니다. '
+    + '승인 링크를 다시 열면 결과를 볼 수 있습니다.</p>'
     + '<p>기사 링크: <a href="' + esc(record.article_url || '') + '">'
     + esc(record.article_url || '') + '</a></p>');
 }
@@ -224,6 +271,7 @@ const STEP_IDS = ['read', 'date', 'offshore', 'corp', 'build', 'dup'];
 const STEP_STATES = ['waiting', 'running', 'done', 'failed'];
 const CLAIM_STALE_MS = 15 * 60 * 1000;
 const PENDING_MAX = 25;
+const FINAL_REGISTRATION = ['registered', 'duplicate', 'failed'];
 const LIST_PAGES_MAX = 400;   // 1,000 keys a page
 
 function sameSecret(a, b) {
@@ -371,6 +419,68 @@ async function handleAdmin(request, env, sub) {
     return json({ ok: true });
   }
 
+  // Approved requests that are not registered yet, oldest first.
+  if (sub === 'approved' && request.method === 'GET') {
+    let keys, done;
+    try {
+      keys = await listAll(env, 'approvals/');
+      done = new Set((await listAll(env, 'registrations/')).map(k => k.slice('registrations/'.length)));
+    } catch (e) {
+      return json({ ok: false, error: 'list_failed' }, 500);
+    }
+    const items = [];
+    for (const k of keys.sort()) {
+      const id = k.slice('approvals/'.length);
+      if (done.has(id) || !REQ_KEY.test('requests/' + id)) continue;
+      const obj = await env.REQUESTS.get(k);
+      const a = obj ? await readJson(obj) : null;
+      if (!a || a.token_checked !== true) continue;
+      const tries = await env.REQUESTS.get('registration-tries/' + id);
+      const t = tries ? await readJson(tries) : null;
+      items.push({ key: 'requests/' + id, article_url: a.article_url || '', attempts: Number(t && t.attempts) || 0 });
+      if (items.length >= PENDING_MAX) break;
+    }
+    return json({ ok: true, approved: items });
+  }
+
+  // The outcome of a registration. "retry" only counts a try that could not
+  // be finished. Every other status is final and written once.
+  if (sub === 'registration' && request.method === 'POST') {
+    const bad = needKey();
+    if (bad) return bad;
+    let body;
+    try {
+      body = await request.json();
+    } catch (e) {
+      return json({ ok: false, error: 'bad_json' }, 400);
+    }
+    if (!body || ![...FINAL_REGISTRATION, 'retry'].includes(body.status)) {
+      return json({ ok: false, error: 'bad_status' }, 400);
+    }
+    const obj = await env.REQUESTS.get('approvals/' + base);
+    const a = obj ? await readJson(obj) : null;
+    if (!a || a.token_checked !== true) return json({ ok: false, error: 'not_approved' }, 404);
+    if (await env.REQUESTS.get('registrations/' + base)) return json({ ok: false, error: 'exists' }, 409);
+    const meta = { httpMetadata: { contentType: 'application/json' } };
+    if (body.status === 'retry') {
+      const cur = await env.REQUESTS.get('registration-tries/' + base);
+      const t = cur ? await readJson(cur) : null;
+      const attempts = (Number(t && t.attempts) || 0) + 1;
+      await env.REQUESTS.put('registration-tries/' + base,
+        JSON.stringify({ attempts, last_at: new Date().toISOString() }), meta);
+      return json({ ok: true, attempts });
+    }
+    const text = v => String(v == null ? '' : v).slice(0, 500);
+    await env.REQUESTS.put('registrations/' + base, JSON.stringify({
+      status: body.status,
+      event_id: text(body.event_id),
+      reason: text(body.reason),
+      reason_ko: text(body.reason_ko),
+      finished_at: new Date().toISOString(),
+    }), meta);
+    return json({ ok: true });
+  }
+
   return json({ ok: false, error: 'not_found' }, 404);
 }
 
@@ -381,7 +491,7 @@ export default {
       return handleAdmin(request, env, url.pathname.slice('/api/admin/'.length));
     }
     if (url.pathname === '/api/request-event') return handleRequest(request, env, ctx);
-    if (url.pathname === '/api/approve-request') return handleApprove(request, env);
+    if (url.pathname === '/api/approve-request') return handleApprove(request, env, ctx);
     if (url.pathname === '/api/request-status') return handleStatus(request, env);
     return env.ASSETS.fetch(request);
   },

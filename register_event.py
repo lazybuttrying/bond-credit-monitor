@@ -230,6 +230,20 @@ def find_issuer(ana, title, body):
     return hit
 
 
+def plain(text):
+    """Article text for a card. The page puts parts of it into its HTML, so
+    angle brackets are swapped for look-alikes that cannot form a tag."""
+    return text.replace("<", "＜").replace(">", "＞")
+
+
+def safe_url(url):
+    """The link with the characters encoded that could end the href attribute
+    or the tag it is written into."""
+    for ch in "\"'<>`\\":
+        url = url.replace(ch, urllib.parse.quote(ch))
+    return url
+
+
 def extract_topics(body):
     flat = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", body)
     flat = re.sub(r"\[[^\]]*\]\([^)]*\)", " ", flat)
@@ -416,14 +430,14 @@ def build_payload(ana, parsed, url, outlet, issuer_index, progress=None):
             verdict_en = (f"{en['auto']}. {en['group_only']} The market median "
                           f"{ana_dir(m_pre, m_post, 'en')}, {js_num(m_pre)}bp "
                           f"to {js_num(m_post)}bp.")
-    topics = extract_topics(parsed["body"])
-    title = parsed["title"]
+    topics = [plain(t) for t in extract_topics(parsed["body"])]
+    title = plain(parsed["title"])
     short_title = event_name(title, d)
     slug = str(issuer_index[issuer]) if issuer else "g"
     payload = {
         "id": f"reg-{d}-{slug}",
         "title": short_title,
-        "title_en": event_name_en(title, d) or short_title,
+        "title_en": plain(event_name_en(title, d) or short_title),
         "date_label": ana_fmt(d), "date_label_en": ana_fmt(d),
         "topic": topics, "topic_en": topics,
         "verdict": verdict, "verdict_en": verdict_en,
@@ -610,6 +624,7 @@ def main():
     if not url:
         print(json.dumps({"ok": False, "reason": "no_url"}))
         return 2
+    url = safe_url(url)
     try:
         ana = load_analysis(args.data)
     except (DataError, FileNotFoundError):
