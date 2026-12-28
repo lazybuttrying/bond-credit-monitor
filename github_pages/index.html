@@ -512,6 +512,25 @@ en: {
 };
 let LANG = localStorage.getItem('bond-lang') || 'ko';
 const t = k => I18N[LANG][k];
+// Article titles, sentences, outlets and links come from outside. Whatever goes
+// into innerHTML passes through esc() first, so it shows up as text.
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+}
+function topicHtml(ev) {
+  return (loc(ev, 'topic') || []).map(x => `<li>${esc(x)}</li>`).join('');
+}
+function sourceHtml(ev) {
+  return ev.sources.map(s => {
+    const name = esc(loc(s, 'topic'));
+    const link = /^https?:\/\//i.test(s.url)
+      ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${name}</a>` : name;
+    return `<li>${link} <span class="meta">${esc(loc(s, 'outlet'))} ${esc(loc(s, 'date'))}</span></li>`;
+  }).join('');
+}
+function noChartHtml(ev) {
+  return `<div style="color:#666;font-size:14px;padding:16px 0;line-height:1.7;">${esc(loc(ev, 'no_chart'))}</div>`;
+}
 const loc = (obj, base) => LANG === 'en' ? (obj[base + '_en'] || obj[base]) : obj[base];
 
 const EVENTS = window.EVENTS_DATA.events;
@@ -957,8 +976,7 @@ function render(id) {
   }
   const GROUP_NAME = t('group'), EXTRA_NAME = t('extra');
   document.getElementById('eventTitle').textContent = loc(ev, 'title') + ' (' + loc(ev, 'date_label') + ')';
-  document.getElementById('topicList').innerHTML =
-    loc(ev, 'topic').map(x => `<li>${x}</li>`).join('');
+  document.getElementById('topicList').innerHTML = topicHtml(ev);
   document.getElementById('verdictLine').textContent = loc(ev, 'verdict');
   document.getElementById('statsLine').textContent = loc(ev, 'stats');
   renderReport(ev);
@@ -968,16 +986,14 @@ function render(id) {
     loc(ev, 'chart_desc') || t('chart_desc');
   document.getElementById('chartTitle').style.display = ev.no_chart ? 'none' : '';
   document.getElementById('chartDesc').style.display = ev.no_chart ? 'none' : '';
-  document.getElementById('srcList').innerHTML =
-    ev.sources.map(s =>
-      `<li><a href="${s.url}" target="_blank" rel="noopener">${loc(s, 'topic')}</a> <span class="meta">${loc(s, 'outlet')} ${loc(s, 'date')}</span></li>`).join('');
+  document.getElementById('srcList').innerHTML = sourceHtml(ev);
   const noteEl = document.getElementById('noteLine');
   const noteTxt = loc(ev, 'note');
   if (noteTxt) { noteEl.textContent = noteTxt; noteEl.style.display = 'block'; }
   else { noteEl.style.display = 'none'; }
   const el = document.getElementById('chart');
   if (ev.no_chart) {
-    el.innerHTML = `<div style="color:#666;font-size:14px;padding:16px 0;line-height:1.7;">${loc(ev, 'no_chart')}</div>`;
+    el.innerHTML = noChartHtml(ev);
   } else try {
     if (typeof Plotly === 'undefined') throw new Error('chart library unavailable');
     const traces = ['market', 'bank', 'corp'].map(k => ({

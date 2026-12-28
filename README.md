@@ -186,6 +186,10 @@ python build_events.py --from-cache
 python test_build_events.py
 ```
 
+Article text and links on the events page come from outside, also through its
+link analysis. `node --test test_events_page.mjs` checks that they stay plain
+text in `github_pages/monthly/template.html` and `github_pages/index.html`.
+
 Spread figures in the card texts are placeholders filled from the series,
 and each card's `expect` states what its sentence claims. When the data no
 longer supports a claim, a full build keeps that card as last published and
