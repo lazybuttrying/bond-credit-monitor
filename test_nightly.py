@@ -4,6 +4,7 @@ pyarrow and boto3, no network: python3 test_nightly.py"""
 import contextlib
 import hashlib
 import http.server
+import importlib.util
 import io
 import os
 import tempfile
@@ -14,6 +15,7 @@ from pathlib import Path
 from unittest import mock
 
 import pandas as pd
+import requests
 from botocore.exceptions import ClientError
 
 import fetch_trades
@@ -250,25 +252,53 @@ class FetchTest(unittest.TestCase):
 
 
 class LiveCopyTest(unittest.TestCase):
-    def test_takes_the_page_and_refuses_the_main_page(self):
-        page = b"<script>'x/sdykim-bond-credit-monitor/insurance'</script>"
+    def test_takes_the_file_and_refuses_the_main_page(self):
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.object(nightly_build, "PAGES", Path(tmp)), \
-                mock.patch.object(nightly_build, "http_get", return_value=page) as get:
-            quiet(nightly_build.from_live_site, "insurance/index.html")
-            self.assertTrue(get.call_args[0][0].endswith("/bond-credit-monitor/insurance/"))
-            self.assertEqual((Path(tmp) / "insurance" / "index.html").read_bytes(), page)
-            # The page in the repository stays unless the live one is newer.
-            path = Path(tmp) / "insurance" / "index.html"
-            for mine, stays in ((b'"last": "2026-11-03"', True), (b'"last": "2026-11-02"', False)):
-                get.return_value = page + b'"last": "2026-11-03"'
-                path.write_bytes(mine)
-                quiet(nightly_build.from_live_site, "insurance/index.html")
-                self.assertEqual(path.read_bytes() == mine, stays)
-            get.return_value = page
+                mock.patch.object(nightly_build, "http_get") as get:
+            get.return_value = b"<html>the main page</html>"
             with self.assertRaises(RuntimeError):
                 nightly_build.from_live_site("market_data.js")
             self.assertFalse((Path(tmp) / "market_data.js").exists())
+            get.return_value = b"window.MARKET = {};"
+            quiet(nightly_build.from_live_site, "market_data.js")
+            self.assertEqual((Path(tmp) / "market_data.js").read_bytes(), get.return_value)
+
+
+class FreesisTest(unittest.TestCase):
+    """About half of the new connections to FreeSIS fail from abroad."""
+
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location(
+            "fetch_freesis", Path(__file__).parent / "freesis" / "fetch_freesis.py")
+        self.mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.mod)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.mod.RAW_DIR = tmp.name
+        for patch in (mock.patch.object(self.mod.time, "sleep"),
+                      mock.patch.object(self.mod.SESSION, "post")):
+            self.post = patch.start()
+            self.addCleanup(patch.stop)
+
+    def answer(self, rows=None):
+        res = mock.Mock(status_code=200, headers={}, content=b"x", text="blocked")
+        res.json.side_effect = ValueError if rows is None else None
+        res.json.return_value = {"ds1": rows}
+        return res
+
+    def test_tries_again_after_a_failed_connection_and_a_page_without_data(self):
+        self.post.side_effect = [requests.ConnectionError("reset"), self.answer(),
+                                 self.answer([{"TMPV1": "a"}])]
+        self.assertEqual(quiet(self.mod.fetch, "X", "20261224")[0], [{"TMPV1": "a"}])
+
+    def test_stops_at_the_first_day_it_cannot_fetch(self):
+        self.post.side_effect = [self.answer([{"TMPV1": "a"}])] + [
+            requests.ConnectionError("reset")] * self.mod.TRIES
+        days = [date(2026, 12, 21), date(2026, 12, 22), date(2026, 12, 23)]
+        (df, _), _ = quiet(self.mod.collect_final_yields, days)
+        self.assertEqual(list(df["date"]), ["20261221"])
+        self.assertEqual(len(self.mod.FAILED), 1)
 
 
 class PreviewTest(unittest.TestCase):

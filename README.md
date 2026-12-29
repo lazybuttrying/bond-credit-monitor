@@ -253,7 +253,8 @@ site: `python3 r2_store.py upload ~/workspace/bond-data --dry-run`, then without
 
 The check stops a deployment that lacks trading days or more than 10% of the
 issuers of the live site. When stock prices or FreeSIS cannot be reached, the
-page concerned keeps its live version. GitHub disables schedules in a public
+page concerned keeps its live version. The insurance page is a finished
+analysis of the data to 2026-11-03 and is not rebuilt. GitHub disables schedules in a public
 repository after 60 days without activity.
 
 ## Services

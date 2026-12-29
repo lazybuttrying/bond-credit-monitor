@@ -18,7 +18,6 @@ published history.
 """
 import argparse
 import json
-import re
 import shutil
 import subprocess
 import sys
@@ -32,9 +31,9 @@ from r2_store import KST
 
 HERE = Path(__file__).resolve().parent
 PAGES = HERE / "github_pages"
-FREESIS_START = "20251024"  # first day of the insurance page
-FREESIS_TABLES = {"trade": "trade_status", "investor": "investor_otc",
-                  "yields": "final_yields"}
+# Part of fetch_freesis.py: (its table, first day of the chart on the site)
+FREESIS_TABLES = {"status": ("trade_status", "20230102"),
+                  "yields": ("final_yields", "20251024")}
 OVERLAP_DAYS = 7  # fetched again, so a day that failed is filled in later
 STALE_DAYS = 14  # longer than any holiday, so nothing newer means a failure
 MIN_ISSUER_SHARE = 0.9
@@ -43,11 +42,12 @@ MIN_ISSUER_SHARE = 0.9
 LIVE_MARKS = {
     "divergence_data.js": b"window.DIVERGENCE =",
     "market_data.js": b"window.MARKET =",
-    "insurance/index.html": b"sdykim-bond-credit-monitor/insurance'",
 }
 # Inputs of the builders and a page that is not on the live site.
 NOT_DEPLOYED = ("monthly", "intraday", "nav_fragment.html")
 
+# build_insurance.py is not here. Its page is a finished analysis: the text was
+# written for the data to 2026-11-03 and later data contradicts it.
 # (command, files to take from the live site when it fails; None = required)
 STEPS = [
     (["build_dashboard.py"], None),
@@ -59,7 +59,6 @@ STEPS = [
     (["build_events.py"], None),
     (["build_trends.py"], None),
     (["build_divergence.py"], ["divergence_data.js"]),
-    (["build_insurance.py"], ["insurance/index.html"]),
     (["check_alerts.py"], []),
 ]
 
@@ -72,46 +71,22 @@ def run(cmd):
     return code
 
 
-def freesis_answers():
-    """One small request. From GitHub's servers FreeSIS times out or answers
-    with something else than data, and the full fetch takes minutes to fail."""
-    body = {"dmSearch": {"tmpV40": "1000000", "tmpV41": "1", "tmpV1": "D",
-                         "tmpV45": FREESIS_START, "tmpV46": "",
-                         "OBJ_NM": "STATBND0100000010BO"}}
-    req = urllib.request.Request(
-        "https://freesis.kofia.or.kr/meta/getMetaDataList.do",
-        data=json.dumps(body).encode(), method="POST",
-        headers={"Content-Type": "application/json; charset=utf-8",
-                 "User-Agent": "Mozilla/5.0", "X-Requested-With": "XMLHttpRequest"})
-    for _ in range(2):
-        try:
-            with urllib.request.urlopen(req, timeout=20) as res:
-                return bool(json.loads(res.read()).get("ds1"))
-        except Exception as err:
-            print(f"FreeSIS: {type(err).__name__}")
-    return False
-
-
 def freesis():
-    """Fetch each table from its own last day on. A table that is not there
-    yet starts at FREESIS_START. All of it can be downloaded again."""
+    """Fetch each table from its own last day on, or from its first day when
+    it is not there yet. All of it can be downloaded again."""
     import pandas as pd
 
     def last_day(path):
         return str(pd.read_parquet(path, columns=["date"])["date"].max())
 
-    if not freesis_answers():
-        print("FreeSIS does not answer with data", file=sys.stderr)
-        return 1
     base = HERE / "freesis"
     (base / "data").mkdir(exist_ok=True)
     (base / "raw").mkdir(exist_ok=True)
     end = (datetime.now(KST) - timedelta(days=1)).strftime("%Y%m%d")
     stale = (datetime.now(KST) - timedelta(days=STALE_DAYS)).strftime("%Y%m%d")
     code = 0
-    for only, table in FREESIS_TABLES.items():
+    for only, (table, start) in FREESIS_TABLES.items():
         path = base / "data" / (table + ".parquet")
-        start = FREESIS_START
         if path.exists():
             start = (datetime.strptime(last_day(path), "%Y%m%d")
                      - timedelta(days=OVERLAP_DAYS)).strftime("%Y%m%d")
@@ -126,23 +101,12 @@ def freesis():
     return code
 
 
-def last_day(page):
-    found = re.search(rb'"last": ?"([0-9-]+)"', page)
-    return found.group(1) if found else b""
-
-
 def from_live_site(rel):
-    # The site redirects .../index.html to a path outside its own folder, and
-    # answers an unknown path with the main page instead of an error.
-    data = http_get(f"{SITE}/{rel.removesuffix('index.html')}", timeout=60)
+    # The site answers an unknown path with the main page, not with an error.
+    data = http_get(f"{SITE}/{rel}", timeout=60)
     if LIVE_MARKS[rel] not in data:
         raise RuntimeError(f"the live site has no {rel}")
     path = PAGES / rel
-    # The page in the repository has the current menu. Keep it unless the live
-    # one has newer data.
-    if path.exists() and b"" < last_day(data) <= last_day(path.read_bytes()):
-        print(f"kept the repository version of {rel}")
-        return
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
     print(f"kept the live version of {rel}")
@@ -159,7 +123,10 @@ def build():
             return 1
         for rel in fallback:
             from_live_site(rel)
-    if not (PAGES / "market_data.js").exists():
+    # With one table missing the file would lack a chart that the site has.
+    have = [(HERE / "freesis" / "data" / (table + ".parquet")).exists()
+            for table, _ in FREESIS_TABLES.values()]
+    if not all(have) or not (PAGES / "market_data.js").exists():
         from_live_site("market_data.js")
     for name in NOT_DEPLOYED:
         path = PAGES / name
