@@ -15,6 +15,9 @@ Design notes (all verified by direct calls):
   with "1" the server masks large values with "######".
 - Amounts below are million KRW unless a column says otherwise.
 - Publication lag is one business day for trading and issuance tables.
+- From outside Korea about half of the new connections fail (measured
+  2026-12-28 from a US server). A connection that opened keeps working,
+  so all calls share one and a failed one is opened again.
 
 Output: one parquet per table under data/, deduplicated on its key
 columns, plus the raw JSON of every call under raw/ for audit.
@@ -25,10 +28,10 @@ import json
 import os
 import sys
 import time
-import urllib.request
 from datetime import date, timedelta
 
 import pandas as pd
+import requests
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE, "data")
@@ -61,33 +64,58 @@ INVESTOR_NAMES = ["total", "dealer_interbank", "bank", "asset_mgmt_public",
                   "individual"]
 
 
+TRIES = 12
+SESSION = requests.Session()
+SESSION.headers.update({"User-Agent": "Mozilla/5.0",
+                        "X-Requested-With": "XMLHttpRequest"})
+FAILED = []  # what could not be fetched; main() then exits with 1
+
+
+class SiteDown(Exception):
+    pass
+
+
 def fetch(obj_nm, start, end="", extra=None, tag=""):
     """One POST to getMetaDataList.do; returns the ds1 row list."""
     dm = {"tmpV40": UNIT_DIVISOR, "tmpV41": "1", "tmpV1": "D",
           "tmpV45": start, "tmpV46": end, "OBJ_NM": obj_nm}
     if extra:
         dm.update(extra)
-    body = json.dumps({"dmSearch": dm}).encode("utf-8")
-    last_err = None
-    for attempt in range(3):
+    for attempt in range(TRIES):
         try:
-            req = urllib.request.Request(
-                ENDPOINT, data=body, method="POST",
-                headers={"Content-Type": "application/json; charset=utf-8",
-                         "User-Agent": "Mozilla/5.0",
-                         "X-Requested-With": "XMLHttpRequest"})
-            with urllib.request.urlopen(req, timeout=40) as resp:
-                payload = json.loads(resp.read().decode("utf-8"))
+            resp = SESSION.post(ENDPOINT, json={"dmSearch": dm}, timeout=(10, 40))
+            try:
+                payload = resp.json()
+            except ValueError:
+                raise requests.RequestException(
+                    f"no JSON: HTTP {resp.status_code}, {len(resp.content)} bytes, "
+                    f"{resp.headers.get('Content-Type')}, "
+                    f"{' '.join(resp.text.split())[:300]!r}") from None
             rows = payload.get("ds1") or []
             stamp = f"{obj_nm}_{tag or start}_{int(time.time())}"
             with open(os.path.join(RAW_DIR, stamp + ".json"), "w") as fh:
                 json.dump(payload, fh, ensure_ascii=False)
             return rows
-        except Exception as err:  # retry on transient network errors
+        except requests.RequestException as err:
             last_err = err
-            time.sleep(2 * (attempt + 1))
-    print(f"FAIL {obj_nm} {start}..{end}: {last_err}", file=sys.stderr)
-    return []
+            print(f"try {attempt + 1}: {str(err)[:450]}", file=sys.stderr)
+            SESSION.close()  # the next try opens a new connection
+            time.sleep(2)
+    raise SiteDown(f"{obj_nm} {start}..{end}: {last_err}")
+
+
+def each_day(days, get):
+    """(day, rows) for each day. Stops at the first day that cannot be
+    fetched, so the table never has a gap and the next run goes on there."""
+    for d in days:
+        ymd = d.strftime("%Y%m%d")
+        try:
+            rows = get(ymd)
+        except SiteDown as err:
+            FAILED.append(str(err))
+            return
+        yield ymd, rows
+        time.sleep(0.5)
 
 
 def business_days(start, end):
@@ -176,9 +204,8 @@ def collect_maturity_schedule(start, end):
 
 def collect_issuance(days):
     frames = []
-    for d in days:
-        ymd = d.strftime("%Y%m%d")
-        rows = fetch("STATBND0100000230BO", ymd, ymd, tag="issuance")
+    for ymd, rows in each_day(days, lambda ymd: fetch(
+            "STATBND0100000230BO", ymd, ymd, tag="issuance")):
         for r in rows:
             frames.append({
                 "date": ymd,
@@ -187,17 +214,15 @@ def collect_issuance(days):
                 "net_issued": r.get("TMPV4"), "outstanding": r.get("TMPV5"),
                 "share_pct": r.get("TMPV6"), "issue_count": r.get("TMPV7"),
             })
-        time.sleep(1)
     return pd.DataFrame(frames), ["date", "bond_type"]
 
 
 def collect_investor_otc(days):
     frames = []
-    for d in days:
-        ymd = d.strftime("%Y%m%d")
-        rows = fetch("STATBND0100000270BO", ymd, ymd,
-                     {"tmpV67": "1", "tmpV76": "00", "tmpV92": "00",
-                      "tmpV77": "00", "tmpV93": "00"}, tag="investor")
+    options = {"tmpV67": "1", "tmpV76": "00", "tmpV92": "00",
+               "tmpV77": "00", "tmpV93": "00"}
+    for ymd, rows in each_day(days, lambda ymd: fetch(
+            "STATBND0100000270BO", ymd, ymd, options, tag="investor")):
         for r in rows:
             rec = {name: r.get(field) for field, name
                    in zip(INVESTOR_FIELDS, INVESTOR_NAMES)}
@@ -207,16 +232,14 @@ def collect_investor_otc(days):
             rec["bond_type"] = BOND_TYPE_EN.get(r.get("TMPV2"),
                                                 r.get("TMPV2"))
             frames.append(rec)
-        time.sleep(1)
     keys = ["date", "trade_type", "bond_type"]
     return pd.DataFrame(frames), keys
 
 
 def collect_final_yields(days):
     frames = []
-    for d in days:
-        ymd = d.strftime("%Y%m%d")
-        rows = fetch("STATBND0100000010BO", ymd, "", tag="yields")
+    for ymd, rows in each_day(days, lambda ymd: fetch(
+            "STATBND0100000010BO", ymd, "", tag="yields")):
         for r in rows:
             frames.append({
                 "date": ymd, "instrument": r.get("TMPV1"),
@@ -225,15 +248,13 @@ def collect_final_yields(days):
                 "change": r.get("TMPV5"), "prev_pm": r.get("TMPV6"),
                 "year_high": r.get("TMPV8"), "year_low": r.get("TMPV9"),
             })
-        time.sleep(1)
     return pd.DataFrame(frames), ["date", "instrument"]
 
 
 def collect_lending(days):
     frames = []
-    for d in days:
-        ymd = d.strftime("%Y%m%d")
-        rows = fetch("STATBND0100000280BO", ymd, "", tag="lending")
+    for ymd, rows in each_day(days, lambda ymd: fetch(
+            "STATBND0100000280BO", ymd, "", tag="lending")):
         for r in rows:
             if r.get("TMPV2") == "-":  # trailing total row
                 continue
@@ -242,7 +263,6 @@ def collect_lending(days):
                 "isin": r.get("TMPV2"), "executed": r.get("TMPV3"),
                 "redeemed": r.get("TMPV4"), "balance": r.get("TMPV5"),
             })
-        time.sleep(1)
     return pd.DataFrame(frames), ["date", "isin"]
 
 
@@ -276,7 +296,8 @@ def main():
     ap.add_argument("--with-lending", action="store_true",
                     help="also collect lending-by-issue (no corporates)")
     ap.add_argument("--only", default="",
-                    help="comma list subset: trade,issuance,investor,yields")
+                    help="comma list subset: trade,status,issuance,investor,yields "
+                         "(status: only the trading totals, one part of trade)")
     args = ap.parse_args()
     only = {s.strip() for s in args.only.split(",") if s.strip()}
     start = date.fromisoformat(
@@ -289,9 +310,11 @@ def main():
     def want(name):
         return not only or name in only
 
-    if want("trade"):
+    # One call for the whole range each, so nothing to keep on a failure.
+    if want("trade") or "status" in only:
         df, keys = collect_trade_status(args.start, args.end)
         save("trade_status", df, keys)
+    if want("trade"):
         df_mat, keys_mat = collect_trade_by_maturity(args.start, args.end)
         save("trade_by_maturity", df_mat, keys_mat)
         df_m, keys_m = collect_maturity_schedule(args.start, args.end)
@@ -308,10 +331,16 @@ def main():
     if args.with_lending:
         df_l, keys_l = collect_lending(days)
         save("lending_by_issue", df_l, keys_l)
-    if want("trade"):
+    if (want("trade") or "status" in only) and not FAILED:
         validate(pd.read_parquet(
             os.path.join(DATA_DIR, "trade_status.parquet")))
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except SiteDown as down:
+        FAILED.append(str(down))
+    for line in FAILED:
+        print("FAIL", line, file=sys.stderr)
+    sys.exit(1 if FAILED else 0)

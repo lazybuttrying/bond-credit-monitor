@@ -99,6 +99,8 @@ jobs:
 
       - name: Build the pages
         if: ${{ steps.plan.outputs.build == 'true' }}
+        env:
+          TZ: Asia/Seoul # the pages show the build time
         run: python3 nightly_build.py build
 
       - name: Check against the live site
@@ -135,7 +137,7 @@ jobs:
         env:
           FETCH: ${{ steps.fetch.outcome }}
           FREESIS: ${{ steps.freesis.outcome }}
-        # FreeSIS did not answer GitHub's servers on 2026-12-27. That is only a
+        # From abroad many connections to FreeSIS fail. That is only a
         # warning, so that a failed run still means something new.
         run: |
           if [ "$FREESIS" = failure ]; then
