@@ -6,6 +6,7 @@ import hashlib
 import http.server
 import importlib.util
 import io
+import json
 import os
 import tempfile
 import threading
@@ -316,6 +317,18 @@ class PreviewTest(unittest.TestCase):
 
 
 class CheckTest(unittest.TestCase):
+    def test_runs_against_the_live_site(self):
+        index = {"dates": ["20261229", "20261230"], "issuers": {"a": 1}}
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(nightly_build, "PAGES", Path(tmp)), \
+                mock.patch.object(nightly_build, "http_get") as get:
+            (Path(tmp) / "monitor").mkdir()
+            (Path(tmp) / "analysis-index.json").write_text(json.dumps(index))
+            for built, code in (("20261230", 0), ("20261229", 1)):
+                (Path(tmp) / "monitor" / "data.js").write_text(f'{{"last_date": "{built}"}}')
+                get.side_effect = [json.dumps(index).encode(), b'{"last_date": "20261230"}']
+                self.assertEqual(quiet(nightly_build.main, ["check"])[0], code)
+
     def test_lost_history_stops_the_deployment(self):
         live = {"dates": ["20261020", "20261112"], "issuers": dict.fromkeys("abcdefghij")}
         self.assertEqual(nightly_build.problems(live, live, "20261112", "20261112"), [])
