@@ -18,11 +18,11 @@ published history.
 """
 import argparse
 import json
+import re
 import shutil
 import subprocess
 import sys
 import time
-import urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
 
